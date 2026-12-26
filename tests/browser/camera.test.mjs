@@ -1,0 +1,238 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {launchExtension} from './extension.mjs'
+import {usePortrait} from './portrait.mjs'
+
+async function openWorkspace(t, cameraFlag, setupDevices) {
+  const {context, open, errors} = await launchExtension(t, {
+    args:['--use-fake-device-for-media-stream', cameraFlag],
+    timeout:15_000,
+  })
+  // Fail even on a failed upload or preflight. Never send test data outside the browser.
+  await context.route(/^https?:\/\//, route => {
+    errors.push('Unexpected external request ' + route.request().url())
+    return route.abort()
+  })
+  const page = await open('workspace.html', async page => {
+    page.on('response', response => {
+      if (/^https?:/.test(response.url())) errors.push('Unexpected external response ' + response.url())
+    })
+    if (setupDevices) await page.addInitScript(setupDevices)
+  })
+  await page.evaluate(() => chrome.storage.local.set({muted: true}))
+  const toggle = page.getByRole('switch', {name: 'Camera tracking'})
+  const button = name => page.getByRole('button', {name, exact: true})
+  const video = page.locator('video')
+  return {context, page, toggle, button, video}
+}
+
+// Use Chromium's fake feed for both inputs while simulating hotplug and camera labels.
+function simulateCameras() {
+  const media = navigator.mediaDevices
+  const capture = media.getUserMedia.bind(media)
+  window.requests = []
+  window.tracks = []
+  window.devices = [
+    {kind: 'audioinput', deviceId: 'mic', label: 'Microphone'},
+    {kind: 'videoinput', deviceId: 'internal', label: ''},
+  ]
+  media.enumerateDevices = async () => window.devices
+  media.getUserMedia = async ({video, audio}) => {
+    window.requests.push(video.deviceId?.exact)
+    window.devices[1].label = 'Built-in camera'
+    const stream = await capture({video: true, audio})
+    window.tracks.push(stream.getVideoTracks()[0])
+    return stream
+  }
+}
+
+test('webcam preview is opt-in, lists video inputs and releases each camera on switch, stop or focus', async t => {
+  const {page, button, toggle, video} = await openWorkspace(t, '--use-fake-ui-for-media-stream', simulateCameras)
+  await page.getByRole('heading', {name: 'Webcam'}).waitFor()
+  const camera = page.getByRole('combobox', {name: 'Camera'})
+  await camera.getByRole('option', {name: 'Camera 1'}).waitFor({state: 'attached'})
+  assert.deepEqual(await camera.locator('option').allTextContents(), ['Default camera', 'Camera 1'])
+  await page.evaluate(() => window.devices.push({kind: 'videoinput', deviceId: 'usb', label: 'Desk camera'}))
+  await button('Refresh cameras').click()
+  await camera.selectOption({label: 'Desk camera'})
+  assert.deepEqual(await page.evaluate(() => window.requests), [])
+
+  await button('Start preview').click()
+  await page.getByText('Preview only').waitFor()
+  assert.equal(await page.locator('iframe[src$="detector.html"]').count(), 0)
+  assert.equal(await toggle.getAttribute('aria-checked'), 'false')
+  assert.equal(await page.locator('#webcam canvas').count(), 0)
+  assert.deepEqual(await page.evaluate(() => window.requests), ['usb'])
+
+  await camera.selectOption({label: 'Built-in camera'})
+  await page.waitForFunction(() => window.tracks.length === 2 && window.tracks[0].readyState === 'ended')
+  await page.getByText('Preview only').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.requests), ['usb', 'internal'])
+  await button('Stop preview').click()
+  await video.waitFor({state: 'detached'})
+  await page.waitForFunction(() => window.tracks[1].readyState === 'ended')
+
+  await button('Start preview').click()
+  await page.getByText('Preview only').waitFor()
+  await button('Start focus').click()
+  await video.waitFor({state: 'detached'})
+  await page.waitForFunction(() => window.tracks[2].readyState === 'ended')
+  assert.equal(await button('Start preview').count(), 0)
+
+  await toggle.click()
+  await page.getByText('No face detected').waitFor()
+  await page.evaluate(() => {
+    window.devices.splice(1, 1)
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+  })
+  await page.getByText(/Camera disconnected/).waitFor()
+  await page.waitForFunction(() => window.tracks[3].readyState === 'ended')
+  assert.deepEqual(await page.evaluate(() => window.requests), ['usb', 'internal', 'internal', 'internal'])
+  assert.equal(await toggle.getAttribute('aria-checked'), 'false')
+  assert.equal(await camera.inputValue(), '')
+  assert.equal(await video.count(), 0)
+})
+
+test('calibration can be canceled without arming tracking or losing the preview', async t => {
+  const {page, button, toggle} = await openWorkspace(t, '--use-fake-ui-for-media-stream')
+  const detector = page.locator('iframe[src$="detector.html"]')
+  await button('Start preview').click()
+  await button('Calibrate').click()
+  await detector.waitFor({state:'attached'})
+  await button('Cancel calibration').click()
+  await page.getByText('Preview only').waitFor()
+  await detector.waitFor({state:'detached'})
+  assert.equal(await toggle.getAttribute('aria-checked'), 'false')
+  assert.equal(await page.getByText('Calibrated', {exact:true}).count(), 0)
+  await button('Stop preview').click()
+})
+
+test('calibration stays with the camera while sensitivity and notes preferences survive reload', async t => {
+  const {page, button, toggle, video} = await openWorkspace(t, '--use-fake-ui-for-media-stream', simulateCameras)
+  const sensitivity = page.getByRole('group', {name:'Sensitivity'})
+  const selected = name => sensitivity.getByRole('button', {name, pressed:true}).waitFor()
+  const notes = page.getByRole('checkbox', {name:'Handwritten notes'})
+  const notesEnabled = page.getByRole('checkbox', {name:'Handwritten notes', checked:true})
+  const calibrated = page.getByText('Calibrated', {exact:true})
+  await selected('Balanced')
+  assert.equal(await notes.isChecked(), false)
+  assert.equal(await video.count(), 0)
+
+  await usePortrait(page)
+  await button('Start preview').click()
+  await page.getByText('Preview only').waitFor()
+  const storage = () => page.evaluate(() => Promise.all([
+    chrome.storage.local.get(null), chrome.storage.session.get(null), chrome.storage.sync.get(null),
+  ]))
+  const before = await storage()
+  const start = performance.now()
+  await button('Calibrate').click()
+  await calibrated.waitFor()
+  assert.ok(performance.now() - start >= 3000)
+  await page.getByText('Facing screen', {exact:true}).waitFor()
+  assert.deepEqual(await storage(), before)
+  assert.equal(await toggle.getAttribute('aria-checked'), 'false')
+  await button('Stop preview').click()
+  await video.waitFor({state:'detached'})
+  await page.locator('iframe[src$="detector.html"]').waitFor({state:'detached'})
+  await button('Start preview').click()
+  await page.getByText('Preview only').waitFor()
+  await calibrated.waitFor()
+
+  await toggle.click()
+  await button('Start focus').click()
+  await page.getByText('Facing screen', {exact:true}).waitFor()
+  const track = await video.evaluateHandle(v => v.srcObject.getVideoTracks()[0])
+  await button('Relaxed').click()
+  await selected('Relaxed')
+  await notes.click()
+  await notesEnabled.waitFor()
+  await button('Strict').click()
+  await selected('Strict')
+  assert.ok(await video.evaluate((v, original) =>
+    original.readyState === 'live' && v.srcObject.getVideoTracks()[0] === original, track))
+  await button('Stop session').click()
+  await page.waitForFunction(original => original.readyState === 'ended', track)
+  await track.dispose()
+
+  await button('Start preview').click()
+  await calibrated.waitFor()
+  await button('Stop preview').click()
+  await page.evaluate(() => { window.defaultCamera = 'replacement' })
+  await button('Start preview').click()
+  await page.getByText('Preview only').waitFor()
+  await calibrated.waitFor({state:'detached'})
+  await button('Calibrate').click()
+  await calibrated.waitFor()
+  await page.getByRole('combobox', {name:'Camera'}).selectOption('internal')
+  await calibrated.waitFor({state:'detached'})
+  await button('Calibrate').waitFor()
+  await page.reload()
+  await selected('Strict')
+  await notesEnabled.waitFor()
+  assert.equal(await toggle.getAttribute('aria-checked'), 'false')
+  assert.equal(await video.count(), 0)
+})
+
+test('camera runs bundled MediaPipe on simulated video, reminds in another tab and releases capture',
+  {timeout: 90_000}, async t => {
+    const {context, page, toggle, button, video} = await openWorkspace(t, '--use-fake-ui-for-media-stream')
+    const track = () => video.evaluateHandle(v => v.srcObject.getVideoTracks()[0])
+    async function checkStopped(handle) {
+      await video.waitFor({state: 'detached'})
+      await page.locator('iframe[src$="detector.html"]').waitFor({state: 'detached'})
+      await page.waitForFunction(item => item.readyState === 'ended', handle)
+      await handle.dispose()
+    }
+
+    await toggle.click()
+    assert.equal(await video.count(), 0)
+    await button('Start focus').click()
+    await page.getByText('No face detected').waitFor()
+    await page.locator('iframe[src$="detector.html"]').waitFor({state:'attached'})
+    const detector = page.frame({url:/\/detector\.html$/})
+    // The detector must never inherit the workspace's HTTPS access, even for
+    // a simple request that would not need CORS permission.
+    const blocked = await detector.evaluate(async () => {
+      try {
+        await fetch('https://ai.example.test/', {mode:'no-cors'})
+        return false
+      } catch { return true }
+    })
+    assert.equal(blocked, true)
+    const fakeTrack = await track()
+    assert.equal(await fakeTrack.evaluate(item => item.readyState), 'live')
+    const other = await context.newPage()
+    await other.bringToFront()
+    // Playwright emulates focus even for background pages. Check Chrome's actual tab state.
+    assert.equal(await page.evaluate(async () => (await chrome.tabs.getCurrent()).active), false)
+    await page.waitForFunction(async () => (await chrome.storage.local.get('timer')).timer.stats.away === 1,
+      undefined, {polling: 250, timeout: 25_000})
+    await page.bringToFront()
+    await page.getByText('Away for 10 seconds.').waitFor()
+    await button('Dismiss reminder').click()
+    await button('Pause').click()
+    await checkStopped(fakeTrack)
+
+    await usePortrait(page)
+    await button('Resume').click()
+    await page.getByText('Facing screen', {exact:true}).waitFor()
+    const portraitTrack = await track()
+    await button('Skip phase').click()
+    await checkStopped(portraitTrack)
+    await button('Skip phase').click()
+    await page.getByText('Facing screen', {exact:true}).waitFor()
+    const nextTrack = await track()
+    await button('Stop session').click()
+    await checkStopped(nextTrack)
+  })
+
+test('Chrome denying camera access leaves the timer running and the switch off', async t => {
+  const {page, toggle, button, video} = await openWorkspace(t, '--deny-permission-prompts')
+  await button('Start focus').click()
+  await toggle.click()
+  await page.getByText(/Camera blocked/).waitFor()
+  assert.equal(await toggle.getAttribute('aria-checked'), 'false')
+  assert.equal(await video.count(), 0)
+  assert.equal(await button('Pause').isEnabled(), true)
+})

@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {launchExtension} from './extension.mjs'
+
+test('workspace saves goals, supports both reorder controls and reviews offline suggestions', async t => {
+  const {context, open, errors} = await launchExtension(t, {timeout:10_000})
+  await context.route(/^https?:\/\//, route => {
+    errors.push('Unexpected network request in offline mode')
+    return route.abort()
+  })
+  // Keep this deterministic on machines with Gemini Nano installed or available to download.
+  const page = await open('workspace.html', page =>
+    page.addInitScript(() => Object.defineProperty(window, 'LanguageModel', {value:undefined})))
+
+  const panel = page.getByRole('region', { name: /^Goals/ })
+  const button = name => panel.getByRole('button', { name, exact: true })
+  const draft = panel.getByRole('textbox', { name: 'New goal' })
+  const edit = panel.getByRole('textbox', { name: 'Edit goal' })
+  const rows = panel.getByRole('listitem')
+  async function checkOrder(...expected) {
+    await rows.nth(expected.length - 1).getByText(expected.at(-1), { exact: true }).waitFor()
+    assert.deepEqual(await rows.allTextContents(), expected)
+  }
+
+  await draft.fill('   ')
+  assert.equal(await button('Add goal').isDisabled(), true)
+  await draft.fill('Read')
+  await draft.press('Enter')
+  await button('Edit Read').waitFor()
+  await draft.fill('Draft')
+  await button('Add goal').click()
+  await checkOrder('Read', 'Draft')
+  await button('Edit Read').click()
+  await edit.fill('Research')
+  await edit.press('Enter')
+  await button('Edit Research').click()
+  await edit.fill('Discard this change')
+  await edit.press('Escape')
+  await button('Edit Research').waitFor()
+  // The checked state updates asynchronously after chrome.storage.local confirms the write.
+  await panel.getByRole('checkbox', { name: 'Research' }).click()
+  await panel.getByText('1/2', { exact: true }).waitFor()
+  assert.equal(await panel.getByRole('checkbox', { name: 'Research' }).isChecked(), true)
+
+  await button('Reorder Research').press('ArrowDown')
+  await checkOrder('Draft', 'Research')
+  await button('Reorder Research').dragTo(button('Edit Draft'))
+  await checkOrder('Research', 'Draft')
+  await page.reload()
+  await checkOrder('Research', 'Draft')
+  assert.equal(await panel.getByRole('checkbox', { name: 'Research' }).isChecked(), true)
+  await button('Delete Draft').click()
+  await button('Edit Draft').waitFor({ state: 'detached' })
+  await checkOrder('Research')
+
+  await draft.fill('Study chemistry')
+  await button('Plan with AI').click()
+  await page.getByRole('button', { name: 'Use Gemini Nano', exact: true }).click()
+  await button('Break down goal').click()
+  await panel.getByText(/Local template/).waitFor()
+  const skipped = await panel.getByRole('strong').innerText()
+  await button('Skip').click()
+  const accepted = await panel.getByRole('strong').innerText()
+  assert.notEqual(skipped, accepted)
+  await button('Add suggestion').click()
+  await checkOrder('Research', accepted)
+  await button('Close planner').click()
+  await button('Plan with AI').click()
+  await button('Suggest next step').click()
+  await panel.getByText(/Local template/).waitFor()
+  const next = await panel.getByRole('strong').innerText()
+  assert.ok(next.includes(accepted))
+  await button('Add suggestion').click()
+  await checkOrder('Research', accepted, next)
+  await page.reload()
+  await checkOrder('Research', accepted, next)
+})

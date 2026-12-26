@@ -1,0 +1,72 @@
+.timer { min-width: 0; }
+.landscape {
+  position: relative;
+  isolation: isolate;
+  background: var(--sky);
+  text-align: center;
+  border-radius: 18px;
+  overflow: hidden;
+  height: 249px;
+  padding-top: 19px;
+  container-type: inline-size;
+}
+.landscape.break { background: var(--break-sky); }
+.phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 750;
+  background: var(--phase);
+  padding: 4px 12px;
+  border-radius: 20px;
+  color: var(--accent);
+}
+.digits {
+  font-size: min(20cqw, 76px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.055em;
+  font-weight: 760;
+  line-height: 1;
+  margin: 4px 0;
+  padding-right: .055em;
+}
+.digits.long { font-size: min(16cqw, 61px); line-height: 1.25; }
+.round { font-size: 13px; font-weight: 600; color: var(--round); }
+.landscape img { position: absolute; bottom: 0; left: 0; width: 100%; z-index: -1; }
+[data-theme=dark] .landscape img { content: url('/meadow-night.svg'); }
+
+.progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 5px;
+  background: var(--accent);
+  transition: width .4s;
+}
+.controls {
+  display: grid;
+  grid-template-columns: 1fr 48px 48px;
+  gap: 9px;
+  margin: 16px 0 20px;
+}
+.controls button { padding: 0; height: 48px; }
+.controls .primary { font-size: 16px; font-weight: 700; }
+
+.preset-heading, .preset-heading button { font-size: 13px; font-weight: 680; }
+.preset-heading { display: flex; justify-content: space-between; margin: 0 1px 10px; }
+.preset-heading small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.preset-heading button { gap: 5px; color: var(--accent); }
+.preset-heading button:hover { text-decoration: underline; }
+.presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.presets button {
+  gap: 5px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  padding: 9px 0;
+  font-size: 14px;
+}
+.presets span { color: var(--muted); }
+.presets button:enabled:hover { background: var(--soft); }
+.presets button[aria-pressed=true] { background: var(--mint); border-color: var(--accent); color: var(--accent); }
+.presets button[aria-pressed=true] span { color: inherit; }

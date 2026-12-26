@@ -1,0 +1,66 @@
+dialog {
+  width: min(352px, 92vw);
+  color: var(--ink);
+  background: var(--panel);
+  border: none;
+  border-radius: var(--radius);
+  padding: 23px;
+  box-shadow: 0 0 0 1px var(--line), 0 14px 40px var(--shadow);
+}
+dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
+dialog .panel-heading { justify-content: space-between; }
+.settings-pages {
+  display: flex;
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 4px;
+  margin: 12px 0 16px;
+}
+.settings-pages button { flex: 1; padding: 7px; font-size: 14px; border-radius: 9px; }
+.settings-pages button[aria-pressed=true] { background: var(--panel); color: var(--accent); box-shadow: 0 1px 4px var(--shadow); }
+
+fieldset { display: grid; gap: 12px; padding: 0; margin: 14px 0; border: none; }
+fieldset label { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+fieldset input { width: 104px; padding: 9px 12px; border: 1px solid var(--field-border); border-radius: 10px; }
+dialog p, .ai-settings p { font-size: 13px; color: var(--muted); }
+.reset { color: var(--accent); margin: 14px auto 0; font-size: 14px; }
+.reset:hover { text-decoration: underline; }
+
+.ai-settings { display: grid; gap: 11px; font-size: 14px; min-width: 0; }
+.ai-settings strong, .ai-settings a, .providers label, .ai-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ai-settings a { color: var(--accent); font-size: 13px; font-weight: 600; width: fit-content; }
+.ai-settings label { font-weight: 650; }
+.ai-settings input:not([type=radio]) {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: 10px;
+  font-weight: 450;
+}
+.providers { display: flex; flex-wrap: wrap; gap: 14px; }
+.providers input { margin: 0; }
+.providers label { cursor: pointer; font-size: 13px; }
+.ai-actions { flex-wrap: wrap; }
+.ai-actions button { flex: auto; }
+.ai-settings .remove-key:enabled, .ai-settings [role=alert] { color: var(--danger); }
+
+.endpoint { gap: 9px; }
+.endpoint input:not([type=radio]) { padding: 8px 10px; }
+.endpoint button { font-size: 13px; padding: 9px 10px; border-radius: 10px; }
+.endpoint .remove-key { padding: 0; justify-self: start; }
+.endpoint .model-row { display: flex; align-items: flex-end; gap: 7px; }
+.model-row label { min-width: 0; flex: 1; }
+.endpoint .verified { display: flex; gap: 6px; align-items: center; color: var(--accent); font-weight: 650; }
+.endpoint .search-test { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.endpoint .search-test .passed { color: var(--accent); font-weight: 650; }
+.endpoint .search-test button { flex: none; padding: 6px 10px; color: var(--ink); }
+.endpoint p { overflow-wrap: anywhere; }
+dialog:has(.endpoint) { width: min(420px, 96vw); padding: 16px 19px; }
+dialog:has(.endpoint) .settings-pages { margin: 5px 0 10px; }
+dialog:has(.endpoint) .providers { row-gap: 6px; }

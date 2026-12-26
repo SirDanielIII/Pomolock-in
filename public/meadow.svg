@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 142" fill="none">
+  <defs>
+    <g id="fir">
+      <path d="M0 0l-10 23h5l-10 17h8l-12 18h38L8 40h7L5 23h5z" fill="currentColor"/>
+      <path d="M0 10v55" stroke="currentColor" stroke-width="4"/>
+    </g>
+    <g id="flower">
+      <path stroke="#317665" stroke-width="1.6" d="M0 0v10M0 8l4-4"/>
+      <path stroke="#fffdf5" stroke-linecap="round" stroke-width="4" d="m0-3v6M-3 0h6"/>
+      <circle r="2" fill="#ffbf44"/>
+    </g>
+    <g id="tuft" stroke="#438a65" stroke-width="2.5" stroke-linecap="round">
+      <path d="m0 0-3-4M4 0l2-6"/>
+    </g>
+  </defs>
+  <circle cx="340" cy="41" r="22" fill="#ffce6a"/>
+  <g fill="#fff" opacity=".91">
+    <path d="M-10 42q4-10 19-9a19 19 0 0 1 37-3q16-4 20 12zM76 43q1-6 8-6a10 10 0 0 1 19-2q11-1 13 8z"/>
+    <path d="M328 55q3-9 16-9a18 18 0 0 1 35-2q13-2 17 11z"/>
+  </g>
+  <path d="M114 18q5-1 8 4 1-6 7-7m8 16q4-1 6 3 2-5 6-5" stroke="#43827c" stroke-width="2" stroke-linecap="round"/>
+  <path d="M0 84Q37 40 88 62t89 24Q290 42 420 76v66H0" fill="#addbc6"/>
+  <path d="M0 73q71-10 157 26 50 14 145-15 67-25 118-21v79H0" fill="#78bdaa"/>
+  <g color="#499982">
+    <use href="#fir" transform="translate(13 43) scale(1.1)"/>
+    <use href="#fir" transform="translate(52 61) scale(.8)"/>
+    <use href="#fir" transform="translate(287 69) scale(.54)"/>
+    <use href="#fir" transform="translate(307 65) scale(.65)"/>
+    <use href="#fir" transform="translate(373 54) scale(.92)"/>
+  </g>
+  <path d="M0 109Q61 71 169 102t251-21v61H0" fill="#6aad72"/>
+  <g color="#207366">
+    <use href="#fir" transform="translate(36 53) scale(1.16)"/>
+    <use href="#fir" transform="translate(67 71) scale(.77)"/>
+    <use href="#fir" transform="translate(402 31) scale(1.32)"/>
+    <use href="#fir" transform="translate(374 75) scale(.76)"/>
+  </g>
+  <path d="M0 99q52 14 109 7 101-12 174-4 69 12 137-7v47H0z" fill="#a6d780"/>
+  <path d="M0 123q60-19 152 1t268-13v31H0z" fill="#7fc17a"/>
+  <use href="#tuft" x="65" y="114"/><use href="#tuft" x="122" y="130"/>
+  <use href="#tuft" x="305" y="117"/><use href="#tuft" x="367" y="131"/>
+  <use href="#flower" x="27" y="118"/><use href="#flower" x="88" y="124"/>
+  <use href="#flower" x="110" y="107"/><use href="#flower" x="320" y="127"/>
+  <use href="#flower" x="346" y="107"/><use href="#flower" x="396" y="115"/>
+  <ellipse cx="210" cy="122" rx="79" ry="7" fill="#418961" opacity=".55"/>
+  <g stroke="#233c36" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M153 79C146 10 249 4 250 77" stroke-width="9"/>
+    <path fill="#fc6251" d="M201 40c-62-8-66 77-8 80 29 3 57-10 53-43-3-28-24-41-45-37Z"/>
+    <path fill="#e84737" stroke="none" d="M160 91q16 29 72 11-8 17-33 17t-39-28"/>
+    <path d="M195 39q-16-10-28 5l16 1q-7 4-8 14l21-11q1 8 9 11l1-12 17 2q-4-12-20-11l3-11-8-2z" fill="#68b65b"/>
+    <rect x="146" y="68" width="19" height="30" rx="9" fill="#275654" transform="rotate(-8 146 68)"/>
+    <path d="M152 76v11" stroke="#659b93"/>
+    <rect x="239" y="66" width="15" height="27" rx="7" fill="#275654"/>
+    <path d="M184 77v5m35-5v5" stroke-width="5"/>
+    <path d="M197 84q5 6 10 0"/>
+    <path d="M174 88h7m40 0h6" stroke="#ffad92" stroke-width="5"/>
+    <path d="M174 66l4-3" stroke-width="5" stroke="#ffb29b"/>
+    <path fill="#fc6251" d="M169 108q8-9 16 1t-5 10q-12 0-11-11z"/>
+    <path d="M203 117h-17q-4 7 6 7h66q5 0 5-7z" fill="#e8f5eb"/>
+    <path d="M202 118l9-31q1-5 7-5h48q7 0 5 6l-9 30z" fill="#fff7dd"/>
+    <path d="M236 96l2 3 4 1-4 2-2 4-2-4-4-2 4-1z" stroke="#599789" fill="#599789" stroke-width="1.5"/>
+    <path d="M140 109q-13-3-8 6 4 4 9 1m-4-10h20l-2 16h-15z" fill="#ffd37a" stroke-width="2.3"/>
+    <path d="M148 99q-5-5 0-10" stroke="white" stroke-width="2.5"/>
+  </g>
+</svg>

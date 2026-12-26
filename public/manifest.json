@@ -1,16 +1,23 @@
 {
   "manifest_version": 3,
-  "name": "Pomodoro Timer Extension",
-  "version": "1.0",
-  "permissions": ["storage", "notifications", "tabs", "alarms"],
-  "description": "Use the Pomodoro Technique to boost productivity by breaking work into focused intervals with customizable timers.",
+  "name": "Pomolock-in",
+  "version": "2.0.0",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "notifications", "tabs", "alarms", "offscreen"],
+  "host_permissions": ["https://generativelanguage.googleapis.com/*"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*"
+  },
+  "description": "Pomolock-in is a Pomodoro timer and task planner for Chrome that helps you lock in on one task at a time.",
   "action": {
+    "default_title": "Pomolock-in",
     "default_popup": "index.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
-      }
+    }
   },
   "icons": {
     "16": "icons/icon16.png",

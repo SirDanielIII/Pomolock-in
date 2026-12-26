@@ -1,0 +1,15 @@
+.reminder {
+  min-height: 100vh;
+  background: var(--panel);
+  padding: 20px 22px;
+  display: grid;
+  align-content: space-between;
+  gap: 16px;
+}
+.reminder header { display: flex; align-items: center; gap: 7px; font-weight: 750; font-size: 14px; }
+.reminder h1 { font-size: 22px; }
+.reminder h1 svg { color: var(--accent); }
+.reminder p { margin-top: 5px; color: var(--muted); font-size: 14px; }
+.reminder footer { display: flex; gap: 10px; }
+.reminder button { font-size: 14px; padding: 10px 14px; }
+.reminder .primary { flex: 1; }

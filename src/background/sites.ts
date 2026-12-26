@@ -1,0 +1,47 @@
+import type { Goal } from '../goals/model.ts'
+import { checkSite, type defaultRules } from '../sites/rules.ts'
+import type { TimerMessage, TimerState } from '../timer/model.ts'
+import { showReminder } from './reminders.ts'
+
+export function registerSiteGuard(dispatch: (message: TimerMessage) => Promise<TimerState>) {
+  let lastReminder = 0
+
+  async function inspectActiveTab() {
+    const {rules, timer} = await chrome.storage.local.get<{
+      rules?: typeof defaultRules, timer?: TimerState
+    }>(['rules', 'timer'])
+    if (!rules?.enabled || !timer?.isWorkPhase || !timer.endsAt || timer.endsAt <= Date.now()) return
+    const goals = rules.checkGoals ? (await chrome.storage.local.get<{goals?: Goal[]}>('goals')).goals ?? [] : []
+    const [tab] = await chrome.tabs.query({active:true, lastFocusedWindow:true})
+    if (!tab?.url || tab.incognito) return
+    const decision = checkSite(rules, tab.url, tab.status === 'complete' ? tab.title ?? '' : '', goals)
+    if (decision === 'pause') {
+      await dispatch({action:'distracted'})
+    } else if (decision === 'remind' && Date.now() - lastReminder > 60_000) {
+      lastReminder = Date.now()
+      const title = 'Quick focus check'
+      const message = 'No goal keywords matched this page. Is it part of your current task?'
+      showReminder('goal', title, message)
+      await chrome.notifications.create('goal-check', {
+        type:'basic', iconUrl:'icons/icon128.png', title, message,
+      })
+    }
+  }
+
+  function inspect() {
+    void inspectActiveTab().catch(console.warn)
+  }
+
+  chrome.tabs.onActivated.addListener(inspect)
+  chrome.tabs.onUpdated.addListener((_id, changes, tab) => {
+    if (tab.active && (changes.url || changes.status === 'complete')) inspect()
+  })
+  chrome.windows.onFocusChanged.addListener(id => {
+    if (id !== chrome.windows.WINDOW_ID_NONE) inspect()
+  })
+  chrome.storage.local.onChanged.addListener(changes => {
+    const current = changes.timer?.newValue as TimerState | undefined
+    const previous = changes.timer?.oldValue as TimerState | undefined
+    if (changes.rules || (current?.endsAt && current.endsAt !== previous?.endsAt)) inspect()
+  })
+}
