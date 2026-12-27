@@ -1,184 +1,304 @@
 .camera-status, .camera-stats, .camera-reminder {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
 }
 
-.camera-stats, .camera-reminder { font-size: 13px; font-weight: 600; }
+.camera-stats, .camera-reminder {
+    font-size: 13px;
+    font-weight: 600;
+}
 
 .camera-panel {
-  container-type: inline-size;
-  min-width: 0;
-  scroll-margin-block: 20px;
+    container-type: inline-size;
+    min-width: 0;
+    scroll-margin-block: 20px;
 }
 
 .camera-tracking {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 650;
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 650;
 }
 
 .camera-panel p {
-  margin: 12px 0 0;
-  line-height: 1.55;
-  font-size: 14px;
-  color: var(--muted);
+    margin: 12px 0 0;
+    line-height: 1.55;
+    font-size: 14px;
+    color: var(--muted);
 }
 
-.camera-panel .camera-error { color: var(--danger); }
+.camera-panel .camera-error {
+    color: var(--danger);
+}
 
 .camera-controls, .camera-actions {
-  display: flex;
-  flex-wrap: wrap;
+    display: flex;
+    flex-wrap: wrap;
 }
 
-.camera-controls { align-items: center; gap: 6px; margin-top: 14px; }
-.camera-actions { gap: 8px; margin-top: 8px; }
-.camera-controls select, .camera-action { height: 38px; border-radius: 10px; font-size: 14px; }
+.camera-controls {
+    align-items: center;
+    gap: 6px;
+    margin-top: 14px;
+}
+
+.camera-actions {
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.camera-controls select, .camera-action {
+    height: 38px;
+    border-radius: 10px;
+    font-size: 14px;
+}
+
 .camera-controls select {
-  min-width: 0;
-  flex: 100 1 156px;
-  padding-inline: 10px;
-  border: 1px solid var(--field-border);
-  text-overflow: ellipsis;
-  cursor: pointer;
+    min-width: 0;
+    flex: 100 1 156px;
+    padding-inline: 10px;
+    border: 1px solid var(--field-border);
+    text-overflow: ellipsis;
+    cursor: pointer;
 }
 
 .camera-action {
-  flex: 1 0 118px;
-  padding: 0 7px;
-  background: var(--mint);
-  color: var(--accent);
-  gap: 6px;
+    flex: 1 0 118px;
+    padding: 0 7px;
+    background: var(--mint);
+    color: var(--accent);
+    gap: 6px;
 }
 
-.camera-action:first-child { background: var(--soft); color: inherit; border: 1px solid var(--line); }
-.camera-action:enabled:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.camera-action:first-child {
+    background: var(--soft);
+    color: inherit;
+    border: 1px solid var(--line);
+}
+
+.camera-action:enabled:hover {
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
 
 .camera-options {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-  font-weight: 650;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+    font-weight: 650;
 }
 
 .camera-modes {
-  display: flex;
-  margin-top: 8px;
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--field);
-  border: 1px solid var(--line);
+    display: flex;
+    margin-top: 8px;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--field);
+    border: 1px solid var(--line);
 }
 
 .camera-modes button {
-  flex: 1;
-  border-radius: 9px;
-  padding-block: 7px;
-  color: var(--muted);
-  font-size: 13px;
+    flex: 1;
+    border-radius: 9px;
+    padding-block: 7px;
+    color: var(--muted);
+    font-size: 13px;
 }
 
-.camera-modes button:hover { background: var(--hover); }
-.camera-modes [aria-pressed=true] { color: var(--accent); background: var(--mint); }
+.camera-modes button:hover {
+    background: var(--hover);
+}
+
+.camera-modes [aria-pressed=true] {
+    color: var(--accent);
+    background: var(--mint);
+}
+
 /* Size each set of descriptions for its longest line, keeping a readable floor. */
-#sensitivity-info { margin-top: 7px; font-size: clamp(12px, 2.93cqi, 13px); font-weight: 400; }
-#sensitivity-info .compact { display: none; }
+.camera-modes + p {
+    margin-top: 7px;
+    font-size: clamp(12px, 2.93cqi, 13px);
+    font-weight: 400;
+}
+
+.camera-modes + p .compact {
+    display: none;
+}
+
 @container (width < 410px) {
-  #sensitivity-info { font-size: clamp(12px, 4.3cqi, 13px); }
-  #sensitivity-info span { display: none; }
-  #sensitivity-info .compact { display: inline; }
+    .camera-modes + p {
+        font-size: clamp(12px, 4.3cqi, 13px);
+    }
+
+    .camera-modes + p span {
+        display: none;
+    }
+
+    .camera-modes + p .compact {
+        display: inline;
+    }
 }
 
 .camera-notes, .camera-calibrated, .calibration-result {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
 }
 
-.camera-notes { margin-top: 12px; cursor: pointer; }
-.camera-notes input { width: 16px; height: 16px; margin: 0 4px 0 0; }
-.camera-notes span { color: var(--muted); font-size: 12px; font-weight: 500; margin-left: auto; }
+.camera-notes {
+    margin-top: 12px;
+    cursor: pointer;
+}
+
+.camera-notes input {
+    width: 16px;
+    height: 16px;
+    margin: 0 4px 0 0;
+}
+
+.camera-notes span {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    margin-left: auto;
+}
+
 @container (width < 298px) {
-  .camera-notes span { width: 100%; padding-left: 24px; }
+    .camera-notes span {
+        width: 100%;
+        padding-left: 24px;
+    }
 }
 
-.camera-calibrated, .calibration-result { color: var(--accent); font-size: 13px; }
-.calibration-result { gap: 6px; margin-top: 12px; font-weight: 650; }
-.calibration-result div { margin-left: auto; display: flex; gap: 12px; flex-wrap: wrap; }
-.calibration-result small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
-.calibration-result button, .camera-stats button { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
-.calibration-result button:hover, .camera-stats button:hover { color: var(--accent); }
-.camera-panel .camera-defaults { margin-top: 8px; font-size: 13px; }
+.camera-calibrated, .calibration-result {
+    color: var(--accent);
+    font-size: 13px;
+}
+
+.calibration-result {
+    gap: 6px;
+    margin-top: 12px;
+    font-weight: 650;
+}
+
+.calibration-result div {
+    margin-left: auto;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.calibration-result small {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.calibration-result button, .camera-stats button {
+    color: var(--muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.calibration-result button:hover, .camera-stats button:hover {
+    color: var(--accent);
+}
+
+p.camera-defaults {
+    margin-top: 8px;
+    font-size: 13px;
+}
 
 .camera-privacy {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-block: 18px -4px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-block: 18px -4px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
 }
 
-.camera-privacy svg { flex: none; color: var(--accent); }
+.camera-privacy svg {
+    flex: none;
+    color: var(--accent);
+}
 
 .camera-preview {
-  position: relative;
-  overflow: hidden;
-  border-radius: 14px;
-  margin-top: 14px;
-  background: #142821;
+    position: relative;
+    overflow: hidden;
+    border-radius: 14px;
+    margin-top: 14px;
+    background: #142821;
 }
 
 .camera-preview video:not([hidden]), .camera-preview canvas {
-  display: block;
-  width: 100%;
-  transform: scaleX(-1);
+    display: block;
+    width: 100%;
+    transform: scaleX(-1);
 }
 
 .camera-preview video {
-  aspect-ratio: auto 4 / 3;
-  scroll-margin-block: 30px;
+    aspect-ratio: auto 4 / 3;
+    scroll-margin-block: 30px;
 }
 
-.camera-preview canvas { position: absolute; inset: 0; height: 100%; }
+.camera-preview canvas {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+}
 
 .camera-status {
-  position: absolute;
-  inset: auto 10px 10px;
-  gap: 6px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
+    position: absolute;
+    inset: auto 10px 10px;
+    gap: 6px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
 }
 
 .camera-status span {
-  border-radius: 8px;
-  padding: 5px 9px;
-  color: white;
-  background: #0a1c18e0;
-  font-size: 12px;
+    border-radius: 8px;
+    padding: 5px 9px;
+    color: white;
+    background: #0a1c18e0;
+    font-size: 12px;
 }
 
-.camera-status[data-away=true] span { color: #ffe0ad; background: #3a260feb; }
-.camera-status span + span { white-space: nowrap; }
+.camera-status[data-away=true] span {
+    color: #ffe0ad;
+    background: #3a260feb;
+}
 
-.camera-stats { margin-top: 10px; font-variant-numeric: tabular-nums; }
+.camera-status span + span {
+    white-space: nowrap;
+}
+
+.camera-stats {
+    margin-top: 10px;
+    font-variant-numeric: tabular-nums;
+}
 
 .camera-reminder {
-  position: absolute;
-  inset: 10px 10px auto;
-  padding: 5px 6px 5px 12px;
-  border-radius: 8px;
-  background: var(--warning-fill);
-  color: var(--warning);
+    position: absolute;
+    inset: 10px 10px auto;
+    padding: 5px 6px 5px 12px;
+    border-radius: 8px;
+    background: var(--warning-fill);
+    color: var(--warning);
 }
 
-.camera-preview video[hidden] ~ .camera-reminder { position: static; }
-.camera-reminder button { padding: 6px; }
+.camera-preview video[hidden] ~ .camera-reminder {
+    position: static;
+}
+
+.camera-reminder button {
+    padding: 6px;
+}

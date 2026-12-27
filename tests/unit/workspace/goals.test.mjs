@@ -1,65 +1,69 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_GOAL_LENGTH, oldestOpenGoals, saveGoal, updateGoals } from '../../../src/goals/model.ts'
+import {MAX_GOAL_LENGTH, oldestOpenGoals, saveGoal, updateGoals} from '../../../src/goals/model.ts'
 
 test('adds unique goals, edits without losing completion, rejects empty or overlong text and deletes by ID', () => {
-  const add = { type: 'add', text: '  Study  ' }
-  const goals = updateGoals(updateGoals([], add), add)
-  const [{ id }, other] = goals
-  assert.notEqual(id, other.id)
-  assert.equal(goals[0].text, 'Study')
-  assert.equal(goals[0].completed, false)
-  const checked = updateGoals(goals, { type: 'toggle', id })
-  const edited = updateGoals(checked, { type: 'edit', id, text: 'Study physics ' })
-  assert.deepEqual(edited[0], { ...goals[0], text: 'Study physics', completed: true })
-  assert.deepEqual(updateGoals(edited, { type: 'edit', id, text: '   ' }), edited)
-  assert.deepEqual(updateGoals(edited, { type: 'add', text: 'x'.repeat(MAX_GOAL_LENGTH + 1) }), edited)
-  assert.deepEqual(updateGoals(edited, { type: 'delete', id }), [other])
+    const add = {type: 'add', text: '  Study  '}
+    const goals = updateGoals(updateGoals([], add), add)
+    const [{id}, other] = goals
+    assert.notEqual(id, other.id)
+    assert.equal(goals[0].text, 'Study')
+    assert.equal(goals[0].completed, false)
+    const checked = updateGoals(goals, {type: 'toggle', id})
+    const edited = updateGoals(checked, {type: 'edit', id, text: 'Study physics '})
+    assert.deepEqual(edited[0], {...goals[0], text: 'Study physics', completed: true})
+    assert.deepEqual(updateGoals(edited, {type: 'edit', id, text: '   '}), edited)
+    assert.deepEqual(updateGoals(edited, {type: 'add', text: 'x'.repeat(MAX_GOAL_LENGTH + 1)}), edited)
+    assert.deepEqual(updateGoals(edited, {type: 'delete', id}), [other])
 })
 
 test('reordering a legacy goal list preserves unfinished goals in creation order', () => {
-  let goals = ['A', 'B', 'C'].map(id => ({ text:id, id, completed:false }))
-  const apply = action => { goals = updateGoals(goals, action) }
-  const oldest = () => oldestOpenGoals(goals).map(goal => goal.text)
-  apply({type:'add', text:'D'})
-  const newest = goals.at(-1).id
-  apply({type:'move', id:newest, to:'A'})
-  assert.deepEqual(goals.map(goal => goal.text), ['D','A','B','C'])
-  assert.deepEqual(oldest(), ['A','B','C','D'])
-  apply({type:'move', id:newest, to:'C'})
-  assert.deepEqual(goals.map(goal => goal.text), ['A','B','C','D'])
-  assert.deepEqual(updateGoals(goals, {type:'move', id:newest, to:'deleted'}), goals)
-  apply({type:'toggle', id:'A'})
-  apply({type:'edit', id:'C', text:'Edited'})
-  assert.deepEqual(oldest(), ['B','Edited','D'])
-  apply({type:'delete', id:'B'})
-  apply({type:'add', text:'E'})
-  apply({type:'move', id:goals.at(-1).id, to:newest})
-  assert.deepEqual(oldest(), ['Edited','D','E'])
-  apply({type:'toggle', id:'A'})
-  assert.deepEqual(oldest(), ['A','Edited','D','E'])
+    let goals = ['A', 'B', 'C'].map(id => ({text: id, id, completed: false}))
+    const apply = action => {
+        goals = updateGoals(goals, action)
+    }
+    const oldest = () => oldestOpenGoals(goals).map(goal => goal.text)
+    apply({type: 'add', text: 'D'})
+    const newest = goals.at(-1).id
+    apply({type: 'move', id: newest, to: 'A'})
+    assert.deepEqual(goals.map(goal => goal.text), ['D', 'A', 'B', 'C'])
+    assert.deepEqual(oldest(), ['A', 'B', 'C', 'D'])
+    apply({type: 'move', id: newest, to: 'C'})
+    assert.deepEqual(goals.map(goal => goal.text), ['A', 'B', 'C', 'D'])
+    assert.deepEqual(updateGoals(goals, {type: 'move', id: newest, to: 'deleted'}), goals)
+    apply({type: 'toggle', id: 'A'})
+    apply({type: 'edit', id: 'C', text: 'Edited'})
+    assert.deepEqual(oldest(), ['B', 'Edited', 'D'])
+    apply({type: 'delete', id: 'B'})
+    apply({type: 'add', text: 'E'})
+    apply({type: 'move', id: goals.at(-1).id, to: newest})
+    assert.deepEqual(oldest(), ['Edited', 'D', 'E'])
+    apply({type: 'toggle', id: 'A'})
+    assert.deepEqual(oldest(), ['A', 'Edited', 'D', 'E'])
 })
 
 test('simultaneous saves to local storage preserve both changes', async t => {
-  let goals = []
-  globalThis.chrome = {
-    storage: {
-      local: {
-        get: async () => ({ goals }),
-        async set(data) {
-          await new Promise(resolve => setImmediate(resolve))
-          goals = data.goals
+    let goals = []
+    globalThis.chrome = {
+        storage: {
+            local: {
+                get: async () => ({goals}),
+                async set(data) {
+                    await new Promise(resolve => setImmediate(resolve))
+                    goals = data.goals
+                },
+            },
         },
-      },
-    },
-  }
-  t.after(() => { delete globalThis.chrome })
-  await Promise.all(['A', 'B'].map(text => saveGoal({ type: 'add', text })))
-  assert.deepEqual(goals.map(goal => goal.text), ['A', 'B'])
-  await Promise.all([
-    saveGoal({ type: 'edit', id: goals[0].id, text: 'Edited' }),
-    saveGoal({ type: 'toggle', id: goals[0].id }),
-  ])
-  assert.equal(goals[0].text, 'Edited')
-  assert.equal(goals[0].completed, true)
+    }
+    t.after(() => {
+        delete globalThis.chrome
+    })
+    await Promise.all(['A', 'B'].map(text => saveGoal({type: 'add', text})))
+    assert.deepEqual(goals.map(goal => goal.text), ['A', 'B'])
+    await Promise.all([
+        saveGoal({type: 'edit', id: goals[0].id, text: 'Edited'}),
+        saveGoal({type: 'toggle', id: goals[0].id}),
+    ])
+    assert.equal(goals[0].text, 'Edited')
+    assert.equal(goals[0].completed, true)
 })
