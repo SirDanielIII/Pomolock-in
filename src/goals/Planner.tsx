@@ -1,30 +1,47 @@
 import {useEffect, useRef, useState} from 'react'
-import {Check, LoaderCircle} from 'lucide-react'
+import {ArrowLeftRight, Check, LoaderCircle} from 'lucide-react'
 import PlanningSettings from '../planning/PlanningSettings'
-import {suggestGoals, type Plan, type Provider} from '../planning/suggestGoals'
+import {providerNames, suggestGoals, type Plan, type Provider} from '../planning/suggestGoals'
 import {usePlanning} from '../planning/usePlanning'
+import {canUseKey} from '../planning/credentials'
 import type {Goal} from './model'
 
 interface PlannerProps {
   draft: string
   minutes: number
   goals: Goal[]
+  openPlanningSettings: () => void
   onAdd: (text: string) => Promise<boolean>
 }
 
-export default function Planner(props: PlannerProps) {
+export default function Planner({openPlanningSettings, ...props}: PlannerProps) {
   const preferences = usePlanning()
+  const [selectedId, setSelectedId] = useState<string>()
   if (!preferences) return <p role="status">Checking planning settings…</p>
-  const {provider, hasKey, endpoint, hasEndpointKey} = preferences
-  const needsEndpoint = provider === 'openai' && (!endpoint || (endpoint.requiresKey && !hasEndpointKey))
-  if (needsEndpoint || (provider === 'api' && !hasKey)) {
-    return <div className="goal-plan"><PlanningSettings/></div>
-  }
-  return <Suggestions key={[provider, endpoint?.baseUrl, endpoint?.model].join('|')} provider={provider}
-    endpoint={endpoint?.baseUrl} {...props}/>
+  const {provider, geminiStorage, endpoint, endpointStorage} = preferences
+  const needsEndpoint = provider === 'openai' && (!endpoint || (endpoint.requiresKey && !canUseKey(endpointStorage)))
+  const needsSetup = needsEndpoint || (provider === 'api' && !canUseKey(geminiStorage))
+  return <div className="goal-plan">
+    <div className="plan-provider">
+      <span>{providerNames[provider]}</span>
+      <button aria-haspopup="dialog" onClick={openPlanningSettings}>
+        <ArrowLeftRight size={14}/> Change provider
+      </button>
+    </div>
+    {needsSetup ? <PlanningSettings/> :
+      <Suggestions key={[provider, endpoint?.baseUrl, endpoint?.model].join('|')} provider={provider}
+        endpoint={endpoint?.baseUrl} selectedId={selectedId} onSelect={setSelectedId} {...props}/>}
+  </div>
 }
 
-function Suggestions({ draft, minutes, goals, onAdd, provider, endpoint }: PlannerProps & {provider:Provider; endpoint?:string}) {
+type SuggestionsProps = Omit<PlannerProps, 'openPlanningSettings'> & {
+  provider: Provider
+  endpoint?: string
+  selectedId?: string
+  onSelect: (id: string) => void
+}
+
+function Suggestions({draft, minutes, goals, onAdd, provider, endpoint, selectedId, onSelect}: SuggestionsProps) {
   const [progress, setProgress] = useState<{title: string; detail: string}>()
   const [plan, setPlan] = useState<Plan>()
   const [index, setIndex] = useState(0)
@@ -64,11 +81,11 @@ function Suggestions({ draft, minutes, goals, onAdd, provider, endpoint }: Plann
   if (plan && index < plan.steps.length) {
     const step = plan.steps[index]
     const advance = () => setIndex(index + 1)
-    return <div className="goal-plan">
+    return <>
       {plan.notice && <small>{plan.notice}</small>}
       <small>{plan.source} · {index + 1} of {plan.steps.length}</small>
       <strong aria-live="polite">{step}</strong>
-      <div>
+      <div className="plan-actions">
         <button className="primary" disabled={saving} onClick={async () => {
           setSaving(true)
           if (await onAdd(step)) advance()
@@ -78,11 +95,14 @@ function Suggestions({ draft, minutes, goals, onAdd, provider, endpoint }: Plann
         </button>
         <button className="secondary" disabled={saving} onClick={advance}>Skip</button>
       </div>
-    </div>
+    </>
   }
 
-  const target = draft.trim() || goals.find(goal => !goal.completed)?.text
-  return <div className={progress ? 'goal-plan goal-generating' : 'goal-plan'}>
+  const draftText = draft.trim()
+  const selected = goals.find(goal => goal.id === selectedId)
+    ?? (draftText ? undefined : goals.find(goal => !goal.completed))
+  const target = selected?.text ?? draftText
+  return <>
     <div role="status" aria-atomic="true" className="goal-progress">
       {progress && <>
         <LoaderCircle size={22} aria-hidden="true" />
@@ -90,16 +110,24 @@ function Suggestions({ draft, minutes, goals, onAdd, provider, endpoint }: Plann
       </>}
     </div>
     {progress ? <button className="secondary" onClick={cancel}>Cancel</button> : <>
-      <p>{target ? <>Break down “{target}” or get the next step for your list.</> : 'Type a goal above to break it into steps.'}</p>
-      <div>
-        <button className="secondary" disabled={!target} onClick={() => target && suggest(target)}>Break down goal</button>
+      {draftText || goals.length ? <label className="plan-target">Goal to break down
+        <select value={selected?.id ?? ''} title={target} onChange={event => onSelect(event.target.value)}>
+          {draftText && <option value="">Draft · {draftText}</option>}
+          {!target && <option value="" disabled>Choose a goal</option>}
+          {goals.map(goal => <option key={goal.id} value={goal.id}>
+            {goal.text}{goal.completed && ' (completed)'}
+          </option>)}
+        </select>
+      </label> : <p>Type a goal above to break it into steps.</p>}
+      <div className="plan-actions">
+        <button className="primary" disabled={!target} onClick={() => suggest(target)}>Break down goal</button>
         <button className="secondary" disabled={!goals.length} onClick={() => suggest(goals.map(goal => goal.text))}>Suggest next step</button>
       </div>
       <small>{provider === 'openai'
         ? 'Your focus duration and selected goal or goal list go to ' + endpoint + '. The server may use external services.'
         : provider === 'api'
-        ? 'Gemini API · Google receives your focus duration and either the selected goal for a breakdown or all listed goals for a next step.'
-        : 'Gemini Nano · Goals stay on this device. Chrome may download the model on first use.'}</small>
+        ? 'Google receives your focus duration and either the selected goal for a breakdown or all listed goals for a next step.'
+        : 'Goals stay on this device. Chrome may download the model on first use.'}</small>
     </>}
-  </div>
+  </>
 }

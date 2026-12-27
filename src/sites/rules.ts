@@ -79,24 +79,34 @@ export const allowedPresets = [
 
 export const defaultRules = {
   enabled: false,
-  blocked: defaultSites.join(', '),
-  allowed: ['github.com', 'notion.so', ...allowedPresets.flatMap(group => group.domains)].join(', '),
-  allowListVersion: 1,
+  blocked: '',
+  allowed: '',
+  allowListVersion: 2,
   checkGoals: false,
 }
 
 type SavedRules = Omit<typeof defaultRules, 'allowListVersion'> & {allowListVersion?: number}
 
-// Older installations saved the entire list even when only the switch changed.
-// Mark subsequent saves so users can deliberately restore the original three sites.
+// Older releases saved their defaults even when only the switch changed.
+// Match the exact list from each release so custom lists and later opt-ins survive.
+const previousAllowLists = [
+  'github.com, docs.google.com, notion.so',
+  ['github.com', 'notion.so', ...allowedPresets.flatMap(group => group.domains)].join(', '),
+]
+
 export function resolveRules(saved: SavedRules) {
-  if (saved.allowListVersion !== undefined) return saved
-  const wasDefault = saved.allowed === 'github.com, docs.google.com, notion.so'
+  const version = saved.allowListVersion ?? 0
+  if (version >= defaultRules.allowListVersion) return saved
+  const wasDefault = saved.allowed === previousAllowLists[version]
   return {...saved, allowListVersion:defaultRules.allowListVersion, allowed:wasDefault ? defaultRules.allowed : saved.allowed}
 }
 
+function withoutRootDot(host: string) {
+  return host.endsWith('.') && !host.endsWith('..') ? host.slice(0, -1) : host
+}
+
 export function splitDomains(list: string) {
-  return list.toLowerCase().split(/[\s,]+/).filter(Boolean)
+  return list.toLowerCase().split(/[\s,]+/).map(withoutRootDot).filter(Boolean)
 }
 
 export function setPreset(current: string[], domains: string[], include: boolean) {
@@ -114,7 +124,7 @@ function matches(host: string, domains: string) {
 
 export function checkSite(rules: SavedRules, url: string, title: string, goals: Goal[]) {
   if (!rules.enabled || !/^https?:\/\//.test(url)) return
-  const host = new URL(url).hostname
+  const host = withoutRootDot(new URL(url).hostname)
   if (matches(host, resolveRules(rules).allowed)) return
   if (matches(host, rules.blocked)) return 'pause'
   if (!rules.checkGoals || !title) return

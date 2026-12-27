@@ -11,7 +11,11 @@
   border-radius: 12px;
   font-size: 14px;
 }
-.webcam-link:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.webcam-link.off {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, var(--panel));
+}
+.webcam-link:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .webcam-link + .sound { margin-left: 0; }
 #webcam:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 .topbar span { border-left: 1px solid var(--line); margin-left: 15px; padding-left: 18px; color: var(--muted); font-size: 15px; font-weight: 550; }
@@ -81,7 +85,7 @@
   width: 96%;
   mask-image: linear-gradient(to right, transparent, black 37%);
 }
-.workspace .digits { font-size: min(27cqw, 48px); }
+.workspace .digits { --time-height: min(27cqw, 48px); }
 .workspace .digits.long { font-size: min(19cqw, 34px); }
 .workspace .controls { margin: 6px 0 14px; }
 .workspace .presets { margin-bottom: 5px; }

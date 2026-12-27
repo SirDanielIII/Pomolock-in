@@ -23,15 +23,16 @@
   color: var(--accent);
 }
 .digits {
-  font-size: min(20cqw, 76px);
+  --time-height: min(20cqw, 76px);
+  font-size: var(--time-height);
   font-variant-numeric: tabular-nums;
   letter-spacing: -.055em;
   font-weight: 760;
-  line-height: 1;
+  line-height: var(--time-height);
   margin: 4px 0;
   padding-right: .055em;
 }
-.digits.long { font-size: min(16cqw, 61px); line-height: 1.25; }
+.digits.long { font-size: min(16cqw, 61px); }
 .round { font-size: 13px; font-weight: 600; color: var(--round); }
 .landscape img { position: absolute; bottom: 0; left: 0; width: 100%; z-index: -1; }
 [data-theme=dark] .landscape img { content: url('/meadow-night.svg'); }

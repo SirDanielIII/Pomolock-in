@@ -3,7 +3,7 @@ import {mountApp} from './App'
 import Camera from '../camera/Camera'
 import Goals from '../goals/Goals'
 import SiteGuard from '../sites/SiteGuard'
-import {durationMinutes, isIdle, type TimerState} from '../timer/model'
+import {durationMinutes, type TimerState} from '../timer/model'
 
 function Summary({timer}: {timer: TimerState}) {
   const {stats} = timer
@@ -17,15 +17,15 @@ function Summary({timer}: {timer: TimerState}) {
   </section>
 }
 
-mountApp('workspace', function Workspace({timer, controls}) {
+mountApp('workspace', function Workspace({timer, controls, openPlanningSettings, camera}) {
   return <>
     <div className="panel session-bar">
       {controls}
       <Summary timer={timer}/>
     </div>
-    <Camera active={timer.timerRunning && timer.isWorkPhase} canPreview={isIdle(timer)}/>
+    <Camera {...camera}/>
     <div className="planning">
-      <Goals minutes={durationMinutes(timer.workDuration)}/>
+      <Goals minutes={durationMinutes(timer.workDuration)} openPlanningSettings={openPlanningSettings}/>
       <SiteGuard/>
     </div>
   </>

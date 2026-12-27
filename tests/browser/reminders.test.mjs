@@ -39,6 +39,7 @@ test('camera reminders, site pauses and goal mismatches show a dismissible windo
   await page.getByLabel('New goal').fill('Study history')
   await page.getByRole('button', {name:'Add goal'}).click()
   await page.getByText('Manage sites').click()
+  await page.getByRole('button', {name:'Streaming', exact:true}).click()
   await page.getByRole('checkbox', {name:/Remind me when/}).check()
   await page.getByRole('button', {name:'Save sites'}).click()
   await page.locator('.guard details:not([open])').waitFor()
@@ -60,7 +61,8 @@ test('camera reminders, site pauses and goal mismatches show a dismissible windo
   await Promise.all([goal.waitForEvent('close'), goal.getByText('Dismiss').click()])
   await site.bringToFront()
   const pause = popup()
-  await site.goto('https://www.twitch.tv/')
+  // An absolute DNS name must match the preset with or without its final dot.
+  await site.goto('https://www.twitch.tv./')
   const paused = await pause
   await paused.getByRole('heading', {name:'Focus paused'}).waitFor()
   assert.equal((await send('get')).timer.timerRunning,false)

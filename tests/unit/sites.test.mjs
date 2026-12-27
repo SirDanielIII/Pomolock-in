@@ -1,15 +1,48 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {allowedPresets, checkSite, defaultRules, resolveRules, setPreset, sitePresets, splitDomains} from '../../src/sites/rules.ts'
+import {allowedPresets, checkSite, defaultRules, defaultSites, resolveRules, setPreset, sitePresets, splitDomains} from '../../src/sites/rules.ts'
+
+const suiteDomains = allowedPresets.flatMap(group => group.domains)
+
+test('turning on reminders alone selects no sites and runs no goal checks', () => {
+  assert.equal(defaultRules.enabled, false)
+  assert.equal(defaultRules.checkGoals, false)
+  assert.equal(defaultRules.blocked, '')
+  assert.equal(defaultRules.allowed, '')
+  const rules = {...defaultRules, enabled:true}
+  for (const host of defaultSites) {
+    assert.equal(checkSite(rules, 'https://' + host, 'Videos', [{text:'Read physics'}]), undefined, host)
+  }
+})
 
 test('site reminders require opt-in and respect hostname boundaries and allowed sites', () => {
-  const rules = {...defaultRules, enabled:true, allowed:'work.tiktok.com'}
+  const rules = {...defaultRules, enabled:true, blocked:'tiktok.com', allowed:'work.tiktok.com'}
   const check = (url, prefs=rules) => checkSite(prefs, url, '', [])
-  assert.equal(check('https://tiktok.com', defaultRules), undefined)
+  assert.equal(check('https://tiktok.com', {...rules, enabled:false}), undefined)
   assert.equal(check('https://www.tiktok.com/watch'), 'pause')
   assert.equal(check('https://nottiktok.com'), undefined)
   assert.equal(check('https://work.tiktok.com'), undefined)
   assert.equal(check('chrome-extension://test/workspace.html'), undefined)
+})
+
+test('one DNS root dot on either side preserves pause, allow and keyword rules', () => {
+  for (const suffix of ['', '.']) {
+    const rules = {...defaultRules, enabled:true, checkGoals:true,
+      blocked:'YouTube.com' + suffix, allowed:'Music.YouTube.com' + suffix}
+    const check = host => checkSite(rules, 'https://' + host + '/watch', 'Videos', [{text:'Read physics'}])
+    for (const dot of ['', '.']) {
+      assert.equal(check('youtube.com' + dot), 'pause')
+      assert.equal(check('www.youtube.com' + dot), 'pause')
+      assert.equal(check('music.youtube.com' + dot), undefined)
+      assert.equal(check('www.music.youtube.com' + dot), undefined)
+      assert.equal(check('notmusic.youtube.com' + dot), 'pause')
+      assert.equal(check('notyoutube.com' + dot), 'remind')
+      assert.equal(check('music.youtube.com.example.org' + dot), 'remind')
+      assert.equal(check('physics.example' + dot), undefined)
+    }
+    assert.equal(check('youtube.com..'), 'remind')
+  }
+  assert.deepEqual(splitDomains('YouTube.com., example.com.\n.'), ['youtube.com', 'example.com'])
 })
 
 test('each preset covers its own sites when selected alone', () => {
@@ -30,11 +63,11 @@ test('each preset covers its own sites when selected alone', () => {
   }
 })
 
-test('defaults include every preset domain once and match only that host and its subdomains', () => {
+test('adding all defaults includes every preset domain once and matches only that host and its subdomains', () => {
   const domains = sitePresets.flatMap(group => group.domains)
   assert.equal(new Set(domains).size, domains.length)
-  assert.deepEqual(splitDomains(defaultRules.blocked).sort(), domains.sort())
-  const rules = {...defaultRules, enabled:true}
+  const rules = {...defaultRules, enabled:true, blocked:setPreset([], defaultSites, true)}
+  assert.deepEqual(splitDomains(rules.blocked).sort(), domains.sort())
   const check = host => checkSite(rules, 'https://' + host, '', [])
   for (const domain of domains) {
     assert.equal(check(domain), 'pause', domain)
@@ -70,7 +103,8 @@ test('saved custom and empty lists override defaults, including after editing pr
 
 test('removing all presets clears the default list and preserves custom sites', () => {
   for (const custom of ['', 'news.example']) {
-    let blocked = defaultRules.blocked + ' ' + custom
+    let blocked = setPreset(splitDomains(custom), defaultSites, true)
+    assert.equal(setPreset(splitDomains(blocked), defaultSites, false), custom)
     for (const {domains} of sitePresets) {
       blocked = setPreset(splitDomains(blocked), domains, false)
     }
@@ -79,7 +113,7 @@ test('removing all presets clears the default list and preserves custom sites', 
 })
 
 test('multiline allowed domains override presets and keyword reminders', () => {
-  const rules = {...defaultRules, enabled:true, checkGoals:true, allowed:'work.example\nMusic.YouTube.com'}
+  const rules = {...defaultRules, enabled:true, checkGoals:true, blocked:'youtube.com', allowed:'work.example\nMusic.YouTube.com'}
   const check = host => checkSite(rules, 'https://' + host, 'Videos', [{text:'Read physics'}])
   assert.equal(check('music.youtube.com'), undefined)
   assert.equal(check('www.music.youtube.com'), undefined)
@@ -87,12 +121,8 @@ test('multiline allowed domains override presets and keyword reminders', () => {
   assert.equal(check('work.example'), undefined)
 })
 
-test('default Google Workspace and Microsoft 365 exceptions override pauses and keyword reminders', () => {
-  const domains = splitDomains(defaultRules.allowed)
-  assert.equal(domains.length, new Set(domains).size)
-  for (const group of allowedPresets) {
-    for (const host of group.domains) assert.ok(domains.includes(host), host)
-  }
+test('Google Workspace and Microsoft 365 only override pauses and keyword reminders after opt-in', () => {
+  assert.equal(suiteDomains.length, new Set(suiteDomains).size)
   const hosts = [
     'mail.google.com', 'docs.google.com', 'drive.google.com', 'meet.google.com', 'calendar.google.com',
     'classroom.google.com', 'sheets.google.com', 'slides.google.com', 'forms.google.com', 'chat.google.com',
@@ -100,33 +130,37 @@ test('default Google Workspace and Microsoft 365 exceptions override pauses and 
     'teams.microsoft.com', 'tenant.sharepoint.com', 'onedrive.live.com', 'forms.office.com', 'm365.cloud.microsoft',
   ]
   const rules = {...defaultRules, enabled:true, checkGoals:true}
+  const optedIn = {...rules, allowed:setPreset([], suiteDomains, true)}
   for (const host of hosts) {
     const check = prefs => checkSite(prefs, 'https://' + host, 'Inbox', [{text:'Read physics'}])
-    assert.equal(check(rules), undefined, host)
-    assert.equal(check({...rules, blocked:host}), undefined, host)
-    assert.equal(check({...rules, allowed:''}), 'remind', host)
+    assert.equal(check(rules), 'remind', host)
+    assert.equal(check({...rules, blocked:host}), 'pause', host)
+    assert.equal(check(optedIn), undefined, host)
+    assert.equal(check({...optedIn, blocked:host}), undefined, host)
   }
 })
 
-test('only the untouched legacy allow list upgrades, and later edits remain effective', () => {
-  const previous = {
-    enabled:true, blocked:'mail.google.com, teams.microsoft.com', checkGoals:true,
-    allowed:'github.com, docs.google.com, notion.so',
+test('only untouched defaults from their original release are cleared, and users can opt back in', () => {
+  const base = {enabled:true, blocked:'docs.google.com, teams.microsoft.com', checkGoals:true}
+  const original = 'github.com, docs.google.com, notion.so'
+  const full = ['github.com', 'notion.so', ...suiteDomains].join(', ')
+  const check = rules => checkSite(rules, 'https://docs.google.com', 'Meeting', [{text:'Lecture'}])
+  for (const previous of [{...base, allowed:original}, {...base, allowed:full, allowListVersion:1}]) {
+    assert.equal(check(previous), 'pause')
+    const upgraded = resolveRules(previous)
+    assert.deepEqual(upgraded, {...defaultRules, ...base})
+    const restored = {...upgraded, allowed:previous.allowed}
+    assert.equal(resolveRules(restored).allowed, previous.allowed)
+    assert.equal(check(restored), undefined)
+    for (const allowed of ['', 'work.example.com', previous.allowed + ', example.com', allowedPresets[0].domains.join(', ')]) {
+      assert.equal(resolveRules({...previous, allowed}).allowed, allowed)
+    }
   }
-  const check = rules => checkSite(rules, 'https://teams.microsoft.com', 'Meeting', [{text:'Lecture'}])
-  assert.equal(check(previous), undefined)
-  const upgraded = resolveRules(previous)
-  assert.equal(upgraded.allowed, defaultRules.allowed)
-  assert.equal(upgraded.blocked, previous.blocked)
-  assert.equal(check({...upgraded, allowed:previous.allowed}), 'pause')
-  for (const allowed of ['', 'work.example.com', previous.allowed + ', example.com']) {
-    assert.equal(resolveRules({...previous, allowed}).allowed, allowed)
-    assert.equal(check({...previous, allowed}), 'pause')
-  }
+  assert.equal(resolveRules({...base, allowed:original, allowListVersion:1}).allowed, original)
 })
 
-test('default work site exceptions exclude lookalikes, search and unrelated sites', () => {
-  const rules = {...defaultRules, enabled:true, checkGoals:true}
+test('selected work site exceptions exclude lookalikes, search and unrelated sites', () => {
+  const rules = {...defaultRules, enabled:true, checkGoals:true, blocked:'youtube.com', allowed:suiteDomains.join(', ')}
   const check = path => checkSite(rules, 'https://' + path, 'Videos', [{text:'Read physics'}])
   for (const path of [
     'notdocs.google.com', 'docs.google.com.example.org', 'notsharepoint.com', 'tenant.sharepoint.com.example.org',

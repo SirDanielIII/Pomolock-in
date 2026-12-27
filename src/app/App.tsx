@@ -1,19 +1,25 @@
 import {StrictMode, useState, type ComponentType, type ReactNode} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Moon, Settings2, Sun, Video, Volume2, VolumeX} from 'lucide-react'
+import {Moon, Settings2, Sun, Video, VideoOff, Volume2, VolumeX} from 'lucide-react'
+import {useCameraControls, type CameraControls} from '../camera/useCameraControls'
 import {useTheme} from '../shared/useTheme'
 import {useLocalValue} from '../shared/useLocalValue'
 import type {TimerState} from '../timer/model'
 import {useTimer} from '../timer/useTimer'
 import Timer from '../timer/Timer'
-import Settings from './Settings'
+import Settings, {type SettingsPage} from './Settings'
 import '../timer/timer.css'
 import './settings.css'
 import './app.css'
 
 type AppProps = {
   view: 'popup' | 'workspace'
-  Page: ComponentType<{timer: TimerState; controls: ReactNode}>
+  Page: ComponentType<{
+    timer: TimerState
+    controls: ReactNode
+    openPlanningSettings: () => void
+    camera: CameraControls
+  }>
 }
 
 export function mountApp(view: AppProps['view'], Page: AppProps['Page']) {
@@ -39,9 +45,11 @@ function showWebcam() {
 
 function App({view, Page}: AppProps) {
   const controller = useTimer()
-  const [settings, setSettings] = useState(false)
+  const [settings, setSettings] = useState<SettingsPage>()
+  const camera = useCameraControls(controller.timer)
+  const webcamOff = !camera.enabled && !camera.preview
   const muted = useLocalValue('muted', false)
-  const customize = () => setSettings(true)
+  const customize = () => setSettings('timer')
   const controls = <Timer controller={controller} customize={customize}/>
 
   return <div className={view}>
@@ -49,8 +57,11 @@ function App({view, Page}: AppProps) {
       <h1><img src="/icons/icon48.png" width="30" height="30" alt=""/>Pomolock-in</h1>
       {view === 'workspace' && <>
         <span>Workspace</span>
-        <button className="webcam-link" onClick={showWebcam} aria-label="Go to webcam" title="Go to webcam">
-          <Video size={18}/> <b>Webcam</b>
+        <button className={webcamOff ? 'webcam-link off' : 'webcam-link'}
+          aria-label="Webcam tracking" aria-pressed={camera.enabled} aria-controls="webcam"
+          aria-description={camera.status} title={camera.status + (camera.enabled ? ' · Disable tracking' : ' · Enable tracking')}
+          onClick={() => { camera.toggleTracking(); showWebcam() }}>
+          {webcamOff ? <VideoOff size={18}/> : <Video size={18}/>} <b>Webcam</b>
         </button>
       </>}
       <button className="icon-button sound" title={muted ? 'Unmute sounds' : 'Mute sounds'}
@@ -63,7 +74,8 @@ function App({view, Page}: AppProps) {
         <Settings2 size={20}/>
       </button>
     </header>
-    <main><Page timer={controller.timer} controls={controls}/></main>
-    {settings && <Settings controller={controller} close={() => setSettings(false)}/>}
+    <main><Page timer={controller.timer} controls={controls} openPlanningSettings={() => setSettings('planning')}
+      camera={camera}/></main>
+    {settings && <Settings controller={controller} page={settings} onChange={setSettings}/>}
   </div>
 }

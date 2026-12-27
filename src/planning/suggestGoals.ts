@@ -1,14 +1,17 @@
 import {parseTasks, planningPrompt} from './tasks.ts'
 import {askEndpoint} from './endpoint.ts'
+import {readKey} from './credentials.ts'
 
-export type Provider = 'api' | 'nano' | 'openai'
+export const providerNames = {api: 'Gemini API', nano: 'Gemini Nano', openai: 'OpenAI-compatible'} as const
+export type Provider = keyof typeof providerNames
 export type Plan = {
   steps: string[]
-  source: 'Gemini API' | 'Gemini Nano' | 'Local template' | 'OpenAI-compatible'
+  source: (typeof providerNames)[Provider] | 'Local template'
   notice?: string
 }
 
-const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent'
+// Follow Google's lightweight model family without spending a request on model discovery.
+const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent'
 
 async function rememberRateLimit(response: Response, key: string) {
   const now = Date.now()
@@ -22,10 +25,18 @@ async function rememberRateLimit(response: Response, key: string) {
     const seconds = Number(/^(\d+(?:\.\d+)?)s$/.exec(info?.retryDelay)?.[1])
     until = now + (Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds * 1000) : 60_000)
   }
-  const current = await chrome.storage.session.get(['geminiKey', 'geminiRetryAt'])
-  if (current.geminiKey === key && Number(current.geminiRetryAt ?? 0) < until) {
+  const {geminiKey, geminiRetryAt} = await geminiCredentials()
+  if (geminiKey === key && (geminiRetryAt ?? 0) < until) {
     await chrome.storage.session.set({ geminiRetryAt: until })
   }
+}
+
+async function geminiCredentials() {
+  const [saved, {geminiRetryAt}] = await Promise.all([
+    readKey('geminiKey'),
+    chrome.storage.session.get<{geminiRetryAt?:number}>('geminiRetryAt'),
+  ])
+  return {geminiKey:saved?.value, geminiRetryAt}
 }
 
 // Keep credentials out of URLs, prompts, redirects, logs and error messages.
@@ -137,9 +148,7 @@ export async function suggestGoals(
   }
   if (provider === 'api') {
     try {
-      const { geminiKey, geminiRetryAt } = await chrome.storage.session.get<{
-        geminiKey?: string; geminiRetryAt?: number
-      }>(['geminiKey', 'geminiRetryAt'])
+      const {geminiKey, geminiRetryAt} = await geminiCredentials()
       signal.throwIfAborted()
       if (geminiRetryAt && geminiRetryAt > Date.now()) {
         notice = 'Gemini API usage limit reached. Using local planning for now.'

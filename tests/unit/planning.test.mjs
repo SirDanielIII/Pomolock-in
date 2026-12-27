@@ -63,7 +63,7 @@ test('canceling a model download never adds a fallback suggestion', async t => {
 
 function cloud(t, response, geminiKey = 'synthetic-key') {
   const data = { geminiKey }
-  globalThis.chrome = { storage: { session: {
+  globalThis.chrome = { storage: { local:{get:async () => ({})}, session: {
     get: async () => ({ ...data }),
     set: async values => { Object.assign(data, values) },
   } } }
@@ -90,6 +90,14 @@ test('a missing key stays local even when the API is preferred', async t => {
   const result = await suggest('Study', 'api')
   assert.equal(request.mock.callCount(), 0)
   assert.equal(result.source, 'Local template')
+})
+
+test('an unavailable Flash-Lite model falls back locally without trying a higher tier', async t => {
+  const request = cloud(t, async () => new Response(null, {status:404}))
+  const result = await suggest('Study', 'api')
+  assert.equal(result.source, 'Local template')
+  assert.equal(request.mock.callCount(), 1)
+  assert.equal(new URL(request.mock.calls[0].arguments[0]).pathname, '/v1beta/models/gemini-flash-lite-latest:generateContent')
 })
 
 test('rejected, incomplete, malformed and failed responses fall back without disclosing credentials', async t => {

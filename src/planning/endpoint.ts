@@ -1,6 +1,7 @@
 import {parseTasks, planningPrompt} from './tasks.ts'
 import {verifyPythonCitation} from './pythonCitation.ts'
 import {answerText, searchEvidence, type Completion, type Protocol, type SearchProof} from './completion.ts'
+import {readEndpointKey} from './credentials.ts'
 
 export type Endpoint = {
   baseUrl: string
@@ -8,7 +9,6 @@ export type Endpoint = {
   protocol: Protocol
   requiresKey: boolean
 }
-export type Credential = {baseUrl: string; key: string}
 export type PlanningProof = {protocol: Protocol; stepCount: number}
 
 export function normalizeBase(input: string) {
@@ -144,12 +144,7 @@ export async function askEndpoint(prompt:string, signal:AbortSignal) {
   const {aiProvider, endpoint} = await chrome.storage.local.get<{aiProvider?:string; endpoint?:Endpoint}>(['aiProvider','endpoint'])
   if (aiProvider !== 'openai' || !endpoint) throw new Error('Select a verified endpoint.')
   const {baseUrl, model, protocol, requiresKey} = endpoint
-  let key = ''
-  if (requiresKey) {
-    const {endpointKey} = await chrome.storage.session.get<{endpointKey?:Credential}>('endpointKey')
-    if (!endpointKey?.key || endpointKey.baseUrl !== baseUrl) throw new Error('Endpoint key missing.')
-    key = endpointKey.key
-  }
+  const key = requiresKey ? await readEndpointKey(baseUrl) : ''
   const client = endpointClient(baseUrl, key, signal)
   return answerText(await client.complete(protocol, model, prompt), protocol)
 }

@@ -50,6 +50,7 @@ async function openPlanner(t, status = 200) {
   const key = page.getByLabel('Gemini API key', { exact: true })
   await key.waitFor()
   assert.equal(await key.getAttribute('type'), 'password')
+  assert.doesNotMatch(await page.locator('.ai-settings').first().innerText(), /Gemini \d|Flash-Lite/i)
   assert.equal(requests.length, 0)
   const saveKey = async () => {
     await key.fill(fakeKey)
@@ -76,6 +77,88 @@ test('first use can skip the key and run Gemini Nano without any network request
   await page.getByText(nanoStep, { exact: true }).waitFor()
   assert.equal(await page.evaluate(async () => (await chrome.storage.local.get('aiProvider')).aiProvider), 'nano')
   assert.equal(requests.length, 0)
+})
+
+test('Change provider opens AI settings directly during setup and after saving', async t => {
+  const {page, click, requests, saveKey} = await openPlanner(t)
+  const dialog = page.getByRole('dialog')
+  const radio = name => dialog.getByRole('radio', {name, exact:true})
+  const goals = page.getByRole('region', {name:/^Goals/})
+  await click('Change provider')
+  await dialog.getByRole('button', {name:'AI planning', pressed:true}).waitFor()
+  assert.ok(await radio('Gemini API').isChecked())
+  await radio('OpenAI-compatible').check()
+  await dialog.getByRole('button', {name:'Run AI test'}).waitFor()
+  assert.ok(await dialog.getByRole('button', {name:'Save preference'}).isDisabled())
+  await click('Close settings')
+  await saveKey()
+  for (const provider of ['Gemini Nano', 'Gemini API']) {
+    await click('Change provider')
+    await radio(provider).check()
+    await click('Save preference')
+    await dialog.waitFor({state:'hidden'})
+    await goals.getByText(provider, {exact:true}).waitFor()
+  }
+  assert.equal(requests.length, 0)
+})
+
+test('Manage Gemini Nano opens Chrome AI settings without switching providers or starting a download', async t => {
+  const {page, click, requests} = await openPlanner(t)
+  await page.evaluate(() => {
+    window.nanoStarts = 0
+    window.LanguageModel.create = async () => { window.nanoStarts++ }
+  })
+  await click('Change provider')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('Manage Gemini Nano', {exact:true}).click()
+  await dialog.getByText(/Other Chrome features/).waitFor()
+  const opened = page.context().waitForEvent('page')
+  await click('Open Chrome AI settings')
+  const settings = await opened
+  await settings.waitForURL('chrome://settings/ai')
+  assert.ok(await dialog.getByRole('radio', {name:'Gemini API'}).isChecked())
+  assert.equal(await page.evaluate(() => window.nanoStarts), 0)
+  assert.equal(requests.length, 0)
+})
+
+test('breaking down a saved goal follows its ID through edits, reordering and provider changes', async t => {
+  const {page, click, requests, saveKey} = await openPlanner(t)
+  await saveKey()
+  const draft = page.getByLabel('New goal', {exact:true})
+  const picker = page.getByRole('combobox', {name:'Goal to break down'})
+  await click('Add goal')
+  await page.getByRole('button', {name:'Edit Study astronomy'}).waitFor()
+  await draft.fill('Draft a speech')
+  await picker.selectOption({label:'Study astronomy'})
+  const id = await picker.inputValue()
+  await click('Edit Study astronomy')
+  const edit = page.getByLabel('Edit goal', {exact:true})
+  await edit.fill('Study the Moon')
+  await edit.press('Enter')
+  await page.getByRole('button', {name:'Reorder Study the Moon'}).press('ArrowUp')
+  await page.getByRole('listitem').first().getByText('Study the Moon').waitFor()
+  await click('Change provider')
+  await page.getByRole('radio', {name:'Gemini Nano'}).check()
+  await click('Save preference')
+  await page.getByText('Gemini Nano', {exact:true}).waitFor()
+  await click('Change provider')
+  await page.getByRole('radio', {name:'Gemini API'}).check()
+  await click('Save preference')
+  await page.getByText('Gemini API', {exact:true}).waitFor()
+  assert.equal(await picker.inputValue(), id)
+  await click('Break down goal')
+  await page.getByText(cloudStep, {exact:true}).waitFor()
+  const prompt = JSON.parse(requests[0].body).contents[0].parts[0].text
+  assert.equal(JSON.parse(prompt.split('\n').at(-1)), 'Study the Moon')
+  assert.doesNotMatch(prompt, /Unrelated example task|Draft a speech/)
+  await click('Skip')
+  await click('Skip')
+  await click('Delete Study the Moon')
+  await page.getByRole('button', {name:'Edit Study the Moon'}).waitFor({state:'detached'})
+  assert.equal(await picker.locator('option:checked').innerText(), 'Draft · Draft a speech')
+  await draft.fill('')
+  assert.equal(await picker.locator('option:checked').innerText(), 'Unrelated example task')
+  assert.equal(requests.length, 1)
 })
 
 test('planning shows cancellable progress for a breakdown and the next step', {timeout: 30000}, async t => {
@@ -159,6 +242,28 @@ test('invalid input stays local and an expired key prompts again without sending
   assert.equal(requests.length, 0)
 })
 
+test('remembering a key requires trusted storage access and does not silently persist on failure', async t => {
+  const {page, click, requests, saveKey} = await openPlanner(t)
+  await page.evaluate(() => {
+    chrome.storage.local.setAccessLevel = async ({accessLevel}) => {
+      window.attemptedAccess = accessLevel
+      throw new Error('Simulated storage error')
+    }
+  })
+  const remember = page.getByRole('checkbox', {name:'Remember API key on this device'})
+  await page.getByLabel('Gemini API key', {exact:true}).fill(fakeKey)
+  await remember.check()
+  await click('Save key')
+  await page.getByRole('alert').getByText(/Could not save/).waitFor()
+  assert.equal(await page.evaluate(() => window.attemptedAccess), 'TRUSTED_CONTEXTS')
+  for (const area of ['local','session','sync']) {
+    assert.deepEqual(await page.evaluate(area => chrome.storage[area].get('geminiKey'), area), {})
+  }
+  await remember.uncheck()
+  await saveKey()
+  assert.equal(requests.length, 0)
+})
+
 test('cloud planning is explicit, sends only the selected goal, and respects preference changes', async t => {
   const { page, click, requests, saveKey, settings } = await openPlanner(t)
   await saveKey()
@@ -167,7 +272,7 @@ test('cloud planning is explicit, sends only the selected goal, and respects pre
   assert.equal(requests.length, 1)
   const [{ url, method, headers, body }] = requests
   assert.equal(method, 'POST')
-  assert.equal(url.pathname, '/v1beta/models/gemini-3.5-flash-lite:generateContent')
+  assert.equal(url.pathname, '/v1beta/models/gemini-flash-lite-latest:generateContent')
   assert.equal(JSON.parse(body).generationConfig.maxOutputTokens, 384)
   assert.ok(!url.href.includes(fakeKey))
   assert.equal(headers['x-goog-api-key'], fakeKey)
@@ -245,9 +350,18 @@ test('accepted suggestions persist and the next step uses only saved goals', asy
 test('a rate limit switches to Nano and blocks repeated API calls during cooldown', async t => {
   const { page, click, requests, saveKey } = await openPlanner(t, 429)
   await saveKey()
+  await click('Change provider')
+  await page.getByRole('dialog').getByRole('checkbox', {name:'Remember API key on this device'}).check()
+  await click('Save preference')
+  await page.getByRole('dialog').waitFor({state:'hidden'})
+  assert.deepEqual(await page.evaluate(() => chrome.storage.session.get('geminiKey')), {})
+  const local = await page.evaluate(() => chrome.storage.local.get(null))
+  assert.equal(local.geminiKey.version, 1)
+  assert.ok(!JSON.stringify(local).includes(fakeKey))
   await click('Break down goal')
   await page.getByText(nanoStep, { exact: true }).waitFor()
   assert.equal(requests.length, 1)
+  assert.equal(requests[0].headers['x-goog-api-key'], fakeKey)
   assert.ok(!(await page.locator('body').innerText()).includes(fakeKey))
   await click('Skip')
   await click('Suggest next step')
@@ -258,4 +372,5 @@ test('a rate limit switches to Nano and blocks repeated API calls during cooldow
   await click('Break down goal')
   await page.getByText(nanoStep, { exact: true }).waitFor()
   assert.equal(requests.length, 2)
+  assert.equal(requests[1].headers['x-goog-api-key'], fakeKey)
 })

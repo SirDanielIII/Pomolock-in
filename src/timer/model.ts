@@ -15,7 +15,8 @@ export interface TimerState extends TimerSettings {
 }
 
 export type TimerMessage =
-  | { action: 'get' | 'start' | 'pause' | 'stop' | 'skip' | 'reset' | 'away' | 'distracted' }
+  | { action: 'get' | 'start' | 'pause' | 'stop' | 'skip' | 'reset' | 'distracted' }
+  | { action: 'away'; missingFace?: boolean }
   | ({ action: 'configure' } & TimerSettings)
 export type TimerResponse = { timer: TimerState } | { error: string }
 export type TimerEvent = 'start' | 'pause' | 'stop' | 'reset' | 'work' | 'break' | 'complete' | 'away' | 'distracted'

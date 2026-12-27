@@ -5,7 +5,7 @@ import {MAX_GOAL_LENGTH, saveGoal, EMPTY_GOALS} from './model'
 import Planner from './Planner'
 import './goals.css'
 
-export default function Goals({ minutes }: { minutes: number }) {
+export default function Goals({ minutes, openPlanningSettings }: { minutes: number; openPlanningSettings: () => void }) {
   const goals = useLocalValue('goals', EMPTY_GOALS)
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<string>()
@@ -53,19 +53,29 @@ export default function Goals({ minutes }: { minutes: number }) {
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {planning && <Planner draft={draft} minutes={minutes} goals={goals} onAdd={text => save({ type: 'add', text })} />}
+      {planning && <Planner draft={draft} minutes={minutes} goals={goals} openPlanningSettings={openPlanningSettings}
+        onAdd={text => save({ type: 'add', text })} />}
 
       {!goals.length && !planning && <div className="goals-empty">
-        <svg width="98" height="72" viewBox="0 0 98 72" fill="none" aria-hidden="true">
+        <svg width="98" height="72" viewBox="0 0 98 72" fill="none" shapeRendering="geometricPrecision" aria-hidden="true">
           <ellipse cx="49" cy="65" rx="32" ry="4" fill="var(--soft)" />
           <rect x="34" y="10" width="42" height="52" rx="6" fill="var(--mint)" transform="rotate(11 55 36)" />
-          <g transform="rotate(-8 43 35)" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="23" y="9" width="42" height="52" rx="6" fill="white" />
-            <rect x="36" y="6" width="16" height="7" rx="3" fill="var(--mint)" />
-            <path d="M31 23l2 2 5-5m-7 15 2 2 5-5m5-9h14m-14 12h14" />
-            <path d="M43 47h8m-20-3h6v6h-6z" opacity=".45" />
+          <g transform="rotate(-8 43 35)" fill="currentColor">
+            <g stroke="currentColor" strokeWidth="1.7">
+              <rect x="23" y="9" width="42" height="52" rx="6" fill="var(--field)" />
+              <rect x="36" y="6" width="16" height="7" rx="3" fill="var(--mint)" />
+            </g>
+            {[23, 35].map(y => <g key={y} transform={`translate(31 ${y})`}>
+              <path d="M-.7.7A1 1 0 0 1 .7-.7L2 .6 6.3-3.7A1 1 0 0 1 7.7-2.3L2.7 2.7Q2 3.4 1.3 2.7Z"/>
+              <rect x="11" y="-1" width="16" height="2" rx="1"/>
+            </g>)}
+            <g opacity=".5">
+              <rect x="31" y="44" width="6" height="6" rx="1" fill="none" stroke="currentColor" strokeWidth="1.6"/>
+              <rect x="42" y="46" width="10" height="2" rx="1"/>
+            </g>
           </g>
-          <path d="M76 4q0 9-8 9 8 0 8 9 0-9 8-9-8 0-8-9M13 33q0 6-6 6 6 0 6 6 0-6 6-6-6 0-6-6" fill="#efb554" />
+          <path d="M76 5Q77 12 84 13Q77 14 76 21Q75 14 68 13Q75 12 76 5ZM13 34Q14 38 18 39Q14 40 13 44Q12 40 8 39Q12 38 13 34Z"
+            fill="#efb554" stroke="#efb554" strokeLinejoin="round"/>
         </svg>
         <strong>Start with one small goal</strong>
         <p>What can you finish in {minutes} {minutes === 1 ? 'minute' : 'minutes'}?</p>

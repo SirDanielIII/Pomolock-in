@@ -1,29 +1,31 @@
 import {useEffect, useState} from 'react'
 import type {Provider} from './suggestGoals'
-import type {Endpoint, Credential} from './endpoint'
+import type {Endpoint} from './endpoint'
+import {readKey, type KeyStatus} from './credentials'
 
 // Wait for both stores to avoid briefly offering cloud planning to Nano users.
 export function usePlanning() {
   const [preferences, setPreferences] = useState<{
-    provider:Provider; hasKey:boolean; endpoint?:Endpoint; hasEndpointKey?:boolean
+    provider:Provider; geminiStorage?:KeyStatus; endpoint?:Endpoint; endpointStorage?:KeyStatus
   }>()
   useEffect(() => {
     let revision = 0
     async function load() {
       const current = ++revision
       try {
-        const [local, session] = await Promise.all([
+        const [local, gemini, custom] = await Promise.all([
           chrome.storage.local.get<{aiProvider?:Provider; endpoint?:Endpoint}>(['aiProvider', 'endpoint']),
-          chrome.storage.session.get<{geminiKey?:string; endpointKey?:Credential}>(['geminiKey','endpointKey']),
+          readKey('geminiKey'),
+          readKey('endpointKey'),
         ])
         if (revision === current) setPreferences({
           provider: local.aiProvider ?? 'api',
-          hasKey: Boolean(session.geminiKey),
+          geminiStorage: gemini?.storage,
           endpoint: local.endpoint,
-          hasEndpointKey: Boolean(session.endpointKey?.key && session.endpointKey.baseUrl === local.endpoint?.baseUrl),
+          endpointStorage: custom?.value && custom.value.baseUrl !== local.endpoint?.baseUrl ? 'unavailable' : custom?.storage,
         })
       } catch {
-        if (revision === current) setPreferences({provider:'nano', hasKey:false})
+        if (revision === current) setPreferences({provider:'nano'})
       }
     }
     function update(changes: Record<string, chrome.storage.StorageChange>) {

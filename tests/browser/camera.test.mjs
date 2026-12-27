@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {launchExtension} from './extension.mjs'
+import {launchExtension, waitForExtension} from './extension.mjs'
 import {usePortrait} from './portrait.mjs'
 
 async function openWorkspace(t, cameraFlag, setupDevices) {
@@ -48,7 +48,27 @@ function simulateCameras() {
 
 test('webcam preview is opt-in, lists video inputs and releases each camera on switch, stop or focus', async t => {
   const {page, button, toggle, video} = await openWorkspace(t, '--use-fake-ui-for-media-stream', simulateCameras)
+  const shortcut = button('Webcam tracking')
+  async function checkShortcut(status) {
+    const off = status === 'Webcam off'
+    const enabled = status === 'Tracking ready for focus' || status === 'Tracking on'
+    await shortcut.locator(off ? '.lucide-video-off' : '.lucide-video').waitFor()
+    assert.equal(await shortcut.getAttribute('aria-description'), status)
+    assert.equal(await shortcut.getAttribute('aria-pressed'), String(enabled))
+    assert.equal(await toggle.getAttribute('aria-checked'), String(enabled))
+    const [red, green] = await shortcut.evaluate(el => getComputedStyle(el).color.match(/\d+/g).map(Number))
+    assert.ok(off ? red > green : green > red)
+  }
   await page.getByRole('heading', {name: 'Webcam'}).waitFor()
+  await checkShortcut('Webcam off')
+  await toggle.click()
+  await checkShortcut('Tracking ready for focus')
+  await shortcut.click()
+  await checkShortcut('Webcam off')
+  await shortcut.click()
+  await checkShortcut('Tracking ready for focus')
+  await toggle.click()
+  await checkShortcut('Webcam off')
   const camera = page.getByRole('combobox', {name: 'Camera'})
   await camera.getByRole('option', {name: 'Camera 1'}).waitFor({state: 'attached'})
   assert.deepEqual(await camera.locator('option').allTextContents(), ['Default camera', 'Camera 1'])
@@ -59,6 +79,12 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
 
   await button('Start preview').click()
   await page.getByText('Preview only').waitFor()
+  await checkShortcut('Preview on')
+  await shortcut.click()
+  assert.equal(await toggle.getAttribute('aria-checked'), 'true')
+  await shortcut.click()
+  await checkShortcut('Preview on')
+  assert.equal(await page.evaluate(() => window.tracks[0].readyState), 'live')
   assert.equal(await page.locator('iframe[src$="detector.html"]').count(), 0)
   assert.equal(await toggle.getAttribute('aria-checked'), 'false')
   assert.equal(await page.locator('#webcam canvas').count(), 0)
@@ -70,6 +96,7 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
   assert.deepEqual(await page.evaluate(() => window.requests), ['usb', 'internal'])
   await button('Stop preview').click()
   await video.waitFor({state: 'detached'})
+  await checkShortcut('Webcam off')
   await page.waitForFunction(() => window.tracks[1].readyState === 'ended')
 
   await button('Start preview').click()
@@ -79,18 +106,30 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
   await page.waitForFunction(() => window.tracks[2].readyState === 'ended')
   assert.equal(await button('Start preview').count(), 0)
 
+  await shortcut.click()
+  await page.getByText('No face detected').waitFor()
+  await checkShortcut('Tracking on')
+  assert.equal(await page.evaluate(() => window.tracks[3].readyState), 'live')
+  await shortcut.click()
+  await video.waitFor({state: 'detached'})
+  await page.waitForFunction(() => window.tracks[3].readyState === 'ended')
+  await checkShortcut('Webcam off')
+  assert.ok(await button('Pause').isEnabled())
+
   await toggle.click()
   await page.getByText('No face detected').waitFor()
+  await checkShortcut('Tracking on')
   await page.evaluate(() => {
     window.devices.splice(1, 1)
     navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
   })
   await page.getByText(/Camera disconnected/).waitFor()
-  await page.waitForFunction(() => window.tracks[3].readyState === 'ended')
-  assert.deepEqual(await page.evaluate(() => window.requests), ['usb', 'internal', 'internal', 'internal'])
+  await page.waitForFunction(() => window.tracks[4].readyState === 'ended')
+  assert.deepEqual(await page.evaluate(() => window.requests), ['usb', 'internal', 'internal', 'internal', 'internal'])
   assert.equal(await toggle.getAttribute('aria-checked'), 'false')
   assert.equal(await camera.inputValue(), '')
   assert.equal(await video.count(), 0)
+  await checkShortcut('Webcam off')
 })
 
 test('calibration can be canceled without arming tracking or losing the preview', async t => {
@@ -206,8 +245,8 @@ test('camera runs bundled MediaPipe on simulated video, reminds in another tab a
     await other.bringToFront()
     // Playwright emulates focus even for background pages. Check Chrome's actual tab state.
     assert.equal(await page.evaluate(async () => (await chrome.tabs.getCurrent()).active), false)
-    await page.waitForFunction(async () => (await chrome.storage.local.get('timer')).timer.stats.away === 1,
-      undefined, {polling: 250, timeout: 25_000})
+    await waitForExtension(page, async () => (await chrome.storage.local.get('timer')).timer.stats.away === 1,
+      {polling: 250, timeout: 25_000})
     await page.bringToFront()
     await page.getByText('Away for 10 seconds.').waitFor()
     await button('Dismiss reminder').click()
@@ -230,8 +269,12 @@ test('camera runs bundled MediaPipe on simulated video, reminds in another tab a
 test('Chrome denying camera access leaves the timer running and the switch off', async t => {
   const {page, toggle, button, video} = await openWorkspace(t, '--deny-permission-prompts')
   await button('Start focus').click()
-  await toggle.click()
+  const shortcut = button('Webcam tracking')
+  await shortcut.click()
   await page.getByText(/Camera blocked/).waitFor()
+  await shortcut.locator('.lucide-video-off').waitFor()
+  assert.equal(await shortcut.getAttribute('aria-pressed'), 'false')
+  assert.equal(await shortcut.getAttribute('aria-description'), 'Webcam off')
   assert.equal(await toggle.getAttribute('aria-checked'), 'false')
   assert.equal(await video.count(), 0)
   assert.equal(await button('Pause').isEnabled(), true)

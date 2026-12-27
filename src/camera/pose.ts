@@ -12,6 +12,31 @@ export interface Pose {
   closed: number
   leftIrisY: number
   rightIrisY: number
+  leftOpen: number
+  rightOpen: number
+}
+
+// Calibrations exist only in the workspace tab, for the current camera.
+export interface Reference extends Pose {
+  eyes?: {closed: Pose; down: Pose}
+  monitors?: Pose[]
+}
+
+// Measure the gap perpendicular to the line between the corners. Comparing
+// each eye to its own neutral opening avoids a fixed eyelid-size threshold.
+function opening(points: NormalizedLandmark[], start: number, end: number, pairs: number[][]) {
+  const a = points[start], b = points[end]
+  if (!a || !b) return NaN
+  const dx = b.x - a.x, dy = b.y - a.y
+  const width2 = dx * dx + dy * dy
+  if (!(width2 > 0)) return NaN
+  let gap = 0
+  for (const [upper, lower] of pairs) {
+    const top = points[upper], bottom = points[lower]
+    if (!top || !bottom) return NaN
+    gap += Math.abs(dx * (bottom.y - top.y) - dy * (bottom.x - top.x))
+  }
+  return gap / (width2 * pairs.length)
 }
 
 // Measure the iris below the line joining the two eye corners in units of
@@ -51,7 +76,18 @@ export function readPose(result: FaceLandmarkerResult): Pose | undefined {
     closed: pair('eyeBlink'),
     leftIrisY: irisY(points, 473, 362, 263),
     rightIrisY: irisY(points, 468, 33, 133),
+    leftOpen: opening(points, 362, 263, [[385,380], [386,374], [387,373]]),
+    rightOpen: opening(points, 33, 133, [[158,153], [159,145], [160,144]]),
   }
+}
+
+export function medianPose(poses: Pose[]): Pose {
+  const result = {...poses[0]}
+  for (const key of Object.keys(result) as (keyof Pose)[]) {
+    const values = poses.map(p => p[key]).filter(Number.isFinite).sort((a, b) => a - b)
+    result[key] = values[Math.floor(values.length / 2)] ?? NaN
+  }
+  return result
 }
 
 // Keep just the neutral values for this camera in memory. A median keeps a
@@ -78,11 +114,7 @@ export function createCalibration() {
     const remaining = 3000 - (now - start)
     if (remaining > 0) return {message: 'Look at the screen · ' + Math.ceil(remaining / 1000) + 's'}
 
-    const baseline = {...pose}
-    for (const key of Object.keys(baseline) as (keyof Pose)[]) {
-      const values = poses.map(p => p[key]).filter(Number.isFinite).sort((a, b) => a - b)
-      baseline[key] = values[Math.floor(values.length / 2)] ?? NaN
-    }
+    const baseline = medianPose(poses)
     poses.length = 0
     if (baseline.closed > .5 || Math.max(baseline.left, baseline.right, baseline.down, baseline.up) > .5) {
       return {message: 'Keep your eyes on the screen'}

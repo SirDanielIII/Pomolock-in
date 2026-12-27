@@ -8,7 +8,7 @@ Open the workspace to organize your goals or ask AI to break a big project into 
 
 ![A focus session in progress with a shared timer, on-device face tracking, five goals and site reminders](docs/screenshots/workspace.png)
 
-[Light mode and goal planning](docs/screenshots/workspace-light.png) · [Site settings](docs/screenshots/sites.png) · [AI settings](docs/screenshots/endpoint.png) · [Data and permissions](docs/privacy.md)
+[Light mode and goal planning](docs/screenshots/workspace-light.png) · [Site settings](docs/screenshots/sites.png) · [AI settings](docs/screenshots/endpoint.png) · [Privacy policy](docs/privacy.md)
 
 ## Get started
 
@@ -54,26 +54,34 @@ Pomolock-in starts in dark mode. Use the sun or moon to switch themes, or the sp
 
 If you tend to lose track of time on another site or wander away from your desk, you can turn on either of these reminders in the workspace. Both are off by default.
 
-Under **Webcam**, choose your camera and select **Start preview**. For a better fit, click **Calibrate** and look at your screen as you normally would for three seconds. Then try looking down or to the side. You can check the live label without starting a timer or getting a reminder.
+Click **Webcam** in the top bar to toggle tracking and jump to the camera controls. It works like the **Tracking** switch in the panel. If you enable tracking before a session, the camera opens when focus starts. You can start or stop a preview independently. The button turns green when either preview or tracking is on and shows a red crossed-out camera when both are off.
 
-- **Balanced** is the default. It checks head direction and sustained eye movements, including closed eyes. **Relaxed** ignores eye movement and gives you more room to move. **Strict** picks up smaller turns and shorter glances.
-- **Handwritten notes** lets you look down to write while keeping reminders for sideways turns and leaving the frame. You’ll see **Taking notes** while looking down. That time doesn’t count toward the percentage facing the screen.
+Choose your camera and select **Start preview**. For a better fit, click **Calibrate** and look at your screen as you normally would for three seconds. Then try looking down or to the side. You can check the live label without starting a timer or getting a reminder.
 
-Turn on **Tracking** and keep the workspace open during focus. You’ll get one reminder after ten continuous seconds away. The label on the video shows what the camera sees now. The percentage below it summarizes time facing the screen since tracking started. These are estimates and can’t tell which part of a screen you’re reading. The camera turns off when you pause, take a break, stop the session, or close the workspace.
+- **Balanced** is the default for one screen. It checks head direction, sustained glances and closed eyes. **Strict** also uses one screen and picks up smaller turns and shorter glances.
+- **Tune eyes** personalizes Balanced and Strict after calibration. Close your eyes until the beep, then select **Calibrate downward gaze**. Keep your head still and look down with just your eyes for four seconds, until the next beep.
+- **Relaxed** ignores eye-only movements and supports up to two extra monitors. In preview, calibrate facing your main screen. Select **Add monitor**, turn toward the other screen and hold still for four seconds. Repeat for a third screen. Pomolock-in learns your head positions without detecting or capturing your displays.
+- **Handwritten notes** lets you look down to write. In Balanced and Relaxed, if the camera sees you tilt your head down and then loses sight of your face, you have 15 seconds before the usual away timer starts. Time marked **Taking notes** doesn’t count as facing the screen.
 
-**Site reminders** pause your focus timer when you visit a site on your pause list. Under **Manage sites**, edit individual domains or toggle a whole group, then select **Save sites**. Subdomains count too.
+Switching modes keeps your monitor positions in this tab. Only Relaxed uses them. **Clear monitors** removes the extra positions. Changing cameras, recalibrating your main screen or reloading the tab clears your calibration.
 
-- **Add all defaults** restores any missing sites from the 80 built-in domains and keeps your own additions.
-- **Always allow** takes priority over the pause list. It includes GitHub, Notion, Google Workspace, and Microsoft 365 domains by default.
+Turn on **Tracking** and keep the workspace open during focus. You’ll get one reminder after ten continuous seconds away. In Strict, three continuous seconds with no face in view trigger a reminder, even with handwritten notes on. The video label shows the current estimate. The percentage below it summarizes time facing the screen since tracking started. The camera turns off when you pause, take a break, stop the session or close the workspace.
+
+**Site reminders** pause your focus timer when you visit a site on your pause list. During focus, the extension checks the active tab’s URL and title on your device. It doesn’t save your browsing history. The list starts empty. Turn on reminders to open **Manage sites**, then pick a group or enter individual domains and select **Save sites**. Subdomains count too.
+
+- **Add all defaults** selects all 80 built-in domains. **Remove all defaults** clears those domains and keeps your custom sites.
+- **Always allow** also starts empty. Add individual domains or select **Google Workspace** or **Microsoft 365** to skip both pauses and keyword reminders on those sites.
 - The optional keyword check gives you a reminder if neither the page title nor the domain shares a keyword with your unfinished goals. The timer keeps running.
 
 ### Plan with AI
 
-If a goal feels too big for one Pomodoro, choose **Plan with AI** in the workspace. **Break down goal** turns your draft or first unfinished goal into smaller tasks. **Suggest next step** looks at your full list and proposes what to tackle next. Both take your focus time into account. You can cancel while the model is working. Once the suggestions arrive, choose which ones to add or skip.
+If a goal feels too big for one Pomodoro, open **Plan with AI** in the workspace. Pick a saved goal or your current draft under **Goal to break down**, then choose **Break down goal**. To get a suggestion based on your whole list, choose **Suggest next step**. Both use your focus time. You can cancel while the model is working or add and skip suggestions as you review them.
 
-| Provider | Setup under **Settings → AI planning** |
+The planner shows your current provider. Select **Change provider** beside its name to switch models or update a key. You can also get there from **Settings → AI planning**.
+
+| Provider | Setup |
 | --- | --- |
-| Gemini API (default) | Enter your own [Gemini key](https://aistudio.google.com/apikey). Planning uses Gemini 3.5 Flash-Lite. Usage limits and charges may apply. |
+| Gemini API (default) | Enter your own [Gemini key](https://aistudio.google.com/apikey). Pomolock-in automatically uses a lightweight Gemini model. Usage limits and charges may apply. |
 | Gemini Nano | Plan on your device if your computer and Chrome support it. Chrome may need to download the model first. |
 | OpenAI-compatible | Enter a trusted HTTPS base URL or use HTTP on `localhost` or `127.0.0.1`. Add a key if needed. Select **Load models** or enter a model ID. |
 | Offline templates | If a remote model is unavailable, Pomolock-in tries Nano first, then uses built-in templates. |
@@ -82,7 +90,11 @@ For a custom endpoint, enter the base URL, such as `http://localhost:11434/v1`. 
 
 **Test web search** is optional. It asks the model to find the latest stable Python release and cite its source. For plain-text citations, Pomolock-in checks the answer against current CPython tags. You can still save your settings if the search fails or you cancel it.
 
-Chrome keeps your keys for the current session. You’ll need to enter them again after restarting Chrome or reloading the extension. See [what each request sends](docs/privacy.md).
+By default, restarting Chrome or reloading the extension clears your API keys. To keep a key across restarts, check **Remember API key on this device** before saving. Gemini and OpenAI-compatible servers have separate settings. You can uncheck the box and save to switch back to session-only storage, or remove the key immediately in **AI planning**.
+
+**Only remember keys on a private device.** Pomolock-in encrypts remembered keys and unlocks them automatically in the same Chrome profile. Anyone using that profile can still use the keys. They never go to Chrome Sync. The [privacy policy](docs/privacy.md) explains where your data goes and how to remove it.
+
+**Removing Gemini Nano.** Chrome manages the model download, so switching providers leaves it in place. Open **Settings → AI planning → Manage Gemini Nano → Open Chrome AI settings** and turn off **On-device AI** if available. [Chrome removes its on-device generative AI models](https://support.google.com/chrome/answer/16961953?hl=en) and prevents new downloads while this setting is off. Other Chrome features that use these models will also be affected. Pomolock-in can still use offline templates.
 
 ## Where to find the code
 
@@ -117,6 +129,8 @@ The background timer test takes just over two minutes because it runs a one-minu
 The [pose tests](tests/browser/pose.test.mjs) feed the bundled detector front, downward and sideways views of the same face with the nose centered. The [eye tracking tests](tests/browser/gaze.test.mjs) keep the head still and move just the eyes. They check the live label, calibration, handwritten notes and the reminder popup.
 
 Before release, check camera permissions, audio and desktop notifications on real hardware. Confirm the versions in `package.json` and `public/manifest.json` match. After a passing build, [zip the contents of dist](https://developer.chrome.com/docs/webstore/prepare) with `manifest.json` at the archive root. Keep signing keys and local configuration outside the archive.
+
+Publish the [privacy policy](docs/privacy.md) at a public URL and link it in the Chrome Web Store dashboard. Check that the dashboard disclosures match the shipped version. Include the optional URL and title checks in the store listing so people can see how site reminders work before installing.
 
 ## Credits
 

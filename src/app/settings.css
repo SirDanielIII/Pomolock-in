@@ -34,7 +34,7 @@ dialog p, .ai-settings p { font-size: 13px; color: var(--muted); }
 }
 .ai-settings a { color: var(--accent); font-size: 13px; font-weight: 600; width: fit-content; }
 .ai-settings label { font-weight: 650; }
-.ai-settings input:not([type=radio]) {
+.ai-settings input:not([type=radio], [type=checkbox]) {
   display: block;
   margin-top: 5px;
   width: 100%;
@@ -49,9 +49,26 @@ dialog p, .ai-settings p { font-size: 13px; color: var(--muted); }
 .ai-actions { flex-wrap: wrap; }
 .ai-actions button { flex: auto; }
 .ai-settings .remove-key:enabled, .ai-settings [role=alert] { color: var(--danger); }
+.remember-key label { display: flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; }
+.remember-key input { margin: 0; width: 16px; height: 16px; flex: none; }
+.remember-key p { margin-top: 5px; }
+.remember-key .key-warning {
+  display: flex;
+  gap: 7px;
+  padding: 8px 10px;
+  color: var(--warning);
+  background: var(--warning-fill);
+  border-radius: 9px;
+}
+.key-warning svg { flex: none; margin-top: 1px; }
+.nano-management { border-top: 1px solid var(--line); padding-top: 10px; font-size: 13px; }
+.nano-management summary { cursor: pointer; font-weight: 650; color: var(--accent); }
+.nano-management summary:hover { text-decoration: underline; }
+.nano-management p, .nano-management button { margin-top: 8px; }
+.nano-management button { padding: 8px 12px; }
 
 .endpoint { gap: 9px; }
-.endpoint input:not([type=radio]) { padding: 8px 10px; }
+.endpoint input:not([type=checkbox]) { padding: 8px 10px; }
 .endpoint button { font-size: 13px; padding: 9px 10px; border-radius: 10px; }
 .endpoint .remove-key { padding: 0; justify-self: start; }
 .endpoint .model-row { display: flex; align-items: flex-end; gap: 7px; }

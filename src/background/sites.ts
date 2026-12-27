@@ -11,6 +11,7 @@ export function registerSiteGuard(dispatch: (message: TimerMessage) => Promise<T
       rules?: typeof defaultRules, timer?: TimerState
     }>(['rules', 'timer'])
     if (!rules?.enabled || !timer?.isWorkPhase || !timer.endsAt || timer.endsAt <= Date.now()) return
+    if (!rules.blocked && !rules.checkGoals) return
     const goals = rules.checkGoals ? (await chrome.storage.local.get<{goals?: Goal[]}>('goals')).goals ?? [] : []
     const [tab] = await chrome.tabs.query({active:true, lastFocusedWindow:true})
     if (!tab?.url || tab.incognito) return

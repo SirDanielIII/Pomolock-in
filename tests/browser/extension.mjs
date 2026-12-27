@@ -2,9 +2,22 @@ import assert from 'node:assert/strict'
 import {mkdtemp, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
+import {setTimeout as wait} from 'node:timers/promises'
 import {chromium} from 'playwright'
 
 const dist = resolve('dist')
+
+// waitForFunction treats a Promise as truthy before the Chrome API resolves.
+// Poll the actual result of the asynchronous check instead.
+export async function waitForExtension(page, check, {timeout = 8000, polling = 100} = {}) {
+  const deadline = Date.now() + timeout
+  do {
+    const result = await page.evaluate(check)
+    if (result) return result
+    await wait(polling)
+  } while (Date.now() < deadline)
+  assert.fail('Timed out waiting for extension state: ' + check)
+}
 
 // Each test owns an isolated Chromium profile. Only restart tests need it to
 // outlive the first browser process.

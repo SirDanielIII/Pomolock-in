@@ -30,6 +30,12 @@ export default function SiteGuard() {
   const editor = useRef<HTMLDetailsElement>(null)
   const {blocked, allowed, checkGoals} = {...rules, ...draft}
   const sites = splitDomains(blocked)
+  const selectedCount = defaultSites.filter(domain => sites.includes(domain)).length
+  const needsSetup = !rules.blocked && !rules.checkGoals
+
+  function setAllDefaults(include: boolean) {
+    setDraft({...draft, blocked:setPreset(sites, defaultSites, include)})
+  }
 
   function closeEditor() {
     setDraft({})
@@ -42,6 +48,7 @@ export default function SiteGuard() {
     try {
       await chrome.storage.local.set({rules: {...rules, ...change}})
       if (close) closeEditor()
+      else if (change.enabled && needsSetup && editor.current) editor.current.open = true
     } catch {
       setError('Could not save site reminders. Please try again.')
     } finally {
@@ -55,7 +62,9 @@ export default function SiteGuard() {
       <button className="panel-switch" role="switch" aria-checked={rules.enabled} aria-label="Site reminders"
         disabled={saving} onClick={() => save({enabled: !rules.enabled})}/>
     </div>
-    <p>Pause focus on sites you choose. Checks run locally on the active tab.</p>
+    <p>{rules.enabled && needsSetup
+      ? 'Choose a preset, enter sites, or enable goal reminders to get started.'
+      : 'During focus, the active tab’s URL and title are checked on this device to pause or remind you.'}</p>
     <details ref={editor}>
       <summary>Manage sites</summary>
       <form onSubmit={event => {
@@ -65,10 +74,12 @@ export default function SiteGuard() {
         <div>
           <div className="guard-list-heading">
             <label htmlFor="pause-sites">Pause on</label>
-            {defaultSites.some(domain => !sites.includes(domain)) &&
-              <button type="button" onClick={() => setDraft({...draft, blocked:setPreset(sites, defaultSites, true)})}>
-                Add all defaults
-              </button>}
+            <div className="guard-actions">
+              {selectedCount < defaultSites.length &&
+                <button type="button" onClick={() => setAllDefaults(true)}>Add all defaults</button>}
+              {selectedCount > 0 &&
+                <button type="button" onClick={() => setAllDefaults(false)}>Remove all defaults</button>}
+            </div>
           </div>
           <textarea id="pause-sites" name="blocked" rows={4} value={blocked} spellCheck={false} placeholder="example.com"
             aria-describedby="site-help" onChange={e => setDraft({...draft, blocked: e.target.value})}/>

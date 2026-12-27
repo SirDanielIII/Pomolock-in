@@ -2,16 +2,21 @@ import {useEffect, useRef, useState} from 'react'
 import {CircleCheck, ListChecks, Search} from 'lucide-react'
 import {
   endpointClient, normalizeBase, requestAccess,
-  type Credential, type Endpoint, type PlanningProof,
+  type Endpoint, type PlanningProof,
 } from './endpoint'
+import {canUseKey, readEndpointKey, saveKey, type Credential, type KeyStatus} from './credentials'
+import RememberKey from './RememberKey'
 
-type Props = {saved?: Endpoint; hasKey: boolean; close?: () => void; useNano: () => Promise<void>}
+type Props = {saved?: Endpoint; storage?: KeyStatus; close?: () => void; useNano: () => Promise<void>}
 
-export default function EndpointSettings({saved, hasKey, close, useNano}: Props) {
+export default function EndpointSettings({saved, storage, close, useNano}: Props) {
+  const hasKey = canUseKey(storage)
   const [url, setUrl] = useState(saved?.baseUrl ?? 'http://localhost:11434/v1')
   const [model, setModel] = useState(saved?.model ?? '')
   const [key, setKey] = useState('')
   const [reuse, setReuse] = useState(hasKey)
+  const [remember, setRemember] = useState<boolean>()
+  const rememberEndpoint = remember ?? storage === 'local'
   const [models, setModels] = useState<string[]>([])
   const [busy, setBusy] = useState<'models' | 'test' | 'search' | 'saving'>()
   const [error, setError] = useState('')
@@ -19,6 +24,7 @@ export default function EndpointSettings({saved, hasKey, close, useNano}: Props)
   const [searchStatus, setSearchStatus] = useState<{passed: boolean; message: string}>()
   const request = useRef<AbortController | null>(null)
   const verified = useRef<Credential | null>(null)
+  const unchanged = saved?.requiresKey && url === saved.baseUrl && model === saved.model && reuse && hasKey && !key
   useEffect(() => () => { request.current?.abort() }, [])
 
   function cancel() {
@@ -58,9 +64,7 @@ export default function EndpointSettings({saved, hasKey, close, useNano}: Props)
       await requestAccess(baseUrl)
       signal.throwIfAborted()
       if (reuse && !secret && hasKey && saved?.baseUrl === baseUrl) {
-        const {endpointKey} = await chrome.storage.session.get<{endpointKey?:Credential}>('endpointKey')
-        if (endpointKey?.baseUrl !== baseUrl) throw new Error('Enter the key again for this session.')
-        secret = endpointKey.key
+        secret = await readEndpointKey(baseUrl)
       }
       const client = endpointClient(baseUrl, secret, signal)
       if (action === 'models') {
@@ -85,14 +89,23 @@ export default function EndpointSettings({saved, hasKey, close, useNano}: Props)
 
   async function confirm() {
     const credential = verified.current
-    if (!proof || !credential || (busy && busy !== 'search')) return
+    if (busy && busy !== 'search') return
     request.current?.abort()
     setBusy('saving')
     try {
-      const endpoint: Endpoint = {baseUrl:credential.baseUrl, model:model.trim(),
-        protocol:proof.protocol, requiresKey:Boolean(credential.key)}
-      if (credential.key) await chrome.storage.session.set({endpointKey:credential})
-      else await chrome.storage.session.remove('endpointKey')
+      let endpoint: Endpoint
+      if (unchanged) {
+        // Changing storage for a previously verified key doesn't require another network request.
+        endpoint = saved
+        if (rememberEndpoint !== (storage === 'local')) {
+          const secret = await readEndpointKey(endpoint.baseUrl)
+          await saveKey('endpointKey', {baseUrl:endpoint.baseUrl, key:secret}, rememberEndpoint)
+        }
+      } else if (proof && credential) {
+        endpoint = {baseUrl:credential.baseUrl, model:model.trim(),
+          protocol:proof.protocol, requiresKey:Boolean(credential.key)}
+        await saveKey('endpointKey', credential.key ? credential : undefined, rememberEndpoint)
+      } else return
       await chrome.storage.local.set({aiProvider:'openai', endpoint})
       close?.()
     } catch {
@@ -113,20 +126,30 @@ export default function EndpointSettings({saved, hasKey, close, useNano}: Props)
           setUrl(e.target.value)
           setKey('')
           setReuse(false)
+          setRemember(false)
           setModels([])
         }}/>
     </label>
     <label>API key (optional)
       <input type="password" value={key} autoComplete="off" maxLength={1024} disabled={busy === 'saving'}
-        placeholder={hasKey && reuse ? 'Session key saved · Paste to replace' : 'For this Chrome session only'}
-        onChange={e => {invalidate(); setKey(e.target.value); setReuse(false); setModels([])}}/>
+        placeholder={hasKey && reuse ? 'Key saved · Paste to replace' : 'Paste a key if required'}
+        onChange={e => {
+          invalidate()
+          setKey(e.target.value)
+          if (!e.target.value.trim()) setRemember(false)
+          setReuse(false)
+          setModels([])
+        }}/>
     </label>
-    {hasKey && <button type="button" className="remove-key" disabled={!!busy} onClick={async () => {
+    <RememberKey checked={rememberEndpoint} onChange={setRemember} disabled={busy === 'saving' || (!key.trim() && !(hasKey && reuse))}/>
+    {storage === 'unavailable' && <p role="status">The saved key is unavailable for this endpoint. Enter it again or remove it.</p>}
+    {storage && (storage === 'unavailable' || url === saved?.baseUrl) && <button type="button" className="remove-key" disabled={!!busy} onClick={async () => {
       invalidate()
       setKey('')
       setReuse(false)
+      setRemember(false)
       try {
-        await chrome.storage.session.remove('endpointKey')
+        await saveKey('endpointKey', undefined)
       } catch {
         setError('Could not remove the key. Try again.')
       }
@@ -142,7 +165,7 @@ export default function EndpointSettings({saved, hasKey, close, useNano}: Props)
       </button>
     </div>
     {!!models.length && !proof && <p role="status">{models.length} models available. Select one or type its ID.</p>}
-    {!proof && <p>Use HTTPS or localhost. Web search is optional. Planning sends your goal or list and focus time to this server. Charges may apply.</p>}
+    {!proof && <p>Use HTTPS or localhost. Loading models and running tests send your key to this server. Planning also sends your goal or list and focus time. Charges may apply.</p>}
     {busy === 'test' && <p role="status">Checking connection and breaking down a sample goal…</p>}
     {proof && <>
       <p className="verified" role="status"><CircleCheck size={16}/> Connected · {proof.stepCount} sample tasks</p>
@@ -163,7 +186,7 @@ export default function EndpointSettings({saved, hasKey, close, useNano}: Props)
         ? <button type="button" className="secondary" onClick={cancel}>Cancel {busy === 'test' ? 'test' : 'loading'}</button>
         : <button type="button" className="secondary" disabled={!!busy || !url.trim() || !model.trim()}
             onClick={() => run('test')}><ListChecks size={16}/> Run AI test</button>}
-      <button className="primary" disabled={!proof || busy === 'saving'}>Save preference</button>
+      <button className="primary" disabled={(!proof && !unchanged) || (!!busy && busy !== 'search')}>Save preference</button>
     </div>
     {!close && <button type="button" onClick={useNano}>Use Gemini Nano</button>}
   </form>

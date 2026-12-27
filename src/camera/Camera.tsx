@@ -2,8 +2,9 @@ import {useCallback, useEffect, useReducer, useRef, useState} from 'react'
 import {Check, Play, RefreshCw, ShieldCheck, Square, Video} from 'lucide-react'
 import {useLocalPreference} from '../shared/useLocalValue.ts'
 import {disconnectedMessage} from './capture.ts'
-import type {Pose} from './pose.ts'
+import type {Reference} from './pose.ts'
 import type {Sensitivity} from './tracking.ts'
+import type {CameraControls} from './useCameraControls.ts'
 import Preview from './Preview.tsx'
 import './camera.css'
 
@@ -43,26 +44,21 @@ function useCameras(onError: ReportError) {
 }
 
 const descriptions: Record<Sensitivity, string> = {
-  relaxed: 'Checks for large head turns and leaving the frame.',
-  balanced: 'Checks head direction and sustained eye movement.',
-  strict: 'Picks up smaller turns and shorter eye movements.',
+  relaxed: 'Multiple monitors. Calibrate in preview to add two more screens. Eye movements are ignored.',
+  balanced: 'One screen. Checks head direction and sustained eye movement.',
+  strict: 'One screen. Detects smaller glances and alerts after 3 seconds without a face, even while taking notes.',
 }
 
-export default function Camera({active, canPreview = !active}: {active: boolean; canPreview?: boolean}) {
-  const [enabled, setEnabled] = useState(false)
-  const [preview, setPreview] = useState(false)
-  const [error, setError] = useState('')
-  const [baseline, setBaseline] = useState<Pose>()
+export default function Camera({enabled, tracking, toggleTracking, canPreview, preview, togglePreview,
+  error, clearError, stopWithError}: CameraControls) {
+  const [baseline, setBaseline] = useState<Reference>()
   const [saved, setSensitivity] = useLocalPreference<Sensitivity>('cameraSensitivity', 'balanced')
   const sensitivity = saved === 'strict' || saved === 'relaxed' ? saved : 'balanced'
   const [handwritten, setHandwritten] = useLocalPreference('handwrittenNotes', false)
-  const tracking = active && enabled
   const onError = useCallback((message: string) => {
     setBaseline(undefined)
-    setError(message)
-    setEnabled(false)
-    setPreview(false)
-  }, [])
+    stopWithError(message)
+  }, [stopWithError])
   const {deviceId, setDeviceId, devices, listError, refresh} = useCameras(onError)
   const lastCamera = useRef('')
   const onReady = useCallback((id: string) => {
@@ -71,8 +67,6 @@ export default function Camera({active, canPreview = !active}: {active: boolean;
     lastCamera.current = id
     refresh()
   }, [refresh])
-
-  if (!canPreview && preview) setPreview(false)
 
   return (
     <section className="panel camera-panel" id="webcam" tabIndex={-1} aria-labelledby="camera-heading">
@@ -84,14 +78,14 @@ export default function Camera({active, canPreview = !active}: {active: boolean;
           Tracking
           <button role="switch" className="panel-switch" aria-label="Camera tracking"
             aria-checked={enabled} aria-describedby="camera-info"
-            onClick={() => { setError(''); setEnabled(!enabled) }} />
+            onClick={toggleTracking} />
         </label>
       </div>
       <div className="camera-controls">
         <select aria-label="Camera" value={deviceId} onChange={event => {
           setBaseline(undefined)
           setDeviceId(event.target.value)
-          setError('')
+          clearError()
         }}>
           <option value="">Default camera</option>
           {devices.map((item, index) => (
@@ -102,16 +96,17 @@ export default function Camera({active, canPreview = !active}: {active: boolean;
           <RefreshCw size={17}/>
         </button>
         {canPreview && (
-          <button className="camera-action" onClick={() => { setError(''); setPreview(!preview) }}>
+          <button className="camera-action" onClick={togglePreview}>
             {preview ? <Square size={13} fill="currentColor"/> : <Play size={13} fill="currentColor"/>}
             {preview ? 'Stop preview' : 'Start preview'}
           </button>
         )}
       </div>
       <p id="camera-info">
-        {enabled && !active
+        {enabled && !tracking
           ? 'Tracking will start with your focus timer.'
-          : 'During focus, get a nudge after 10s away.'}
+          : sensitivity === 'strict' ? 'Alert after 3s without a face or 10s looking away.'
+          : 'During focus, get a nudge after 10s of distraction.'}
       </p>
       {listError && <p role="status">Couldn’t list cameras. Refresh or try the default camera.</p>}
       {error && <p className="camera-error" role="alert">{error}</p>}

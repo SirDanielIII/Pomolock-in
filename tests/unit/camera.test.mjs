@@ -3,6 +3,7 @@ import {setImmediate as flush} from 'node:timers/promises'
 import test from 'node:test'
 import {watchCamera, watchFace} from '../../src/camera/capture.ts'
 import {createCalibration, readPose} from '../../src/camera/pose.ts'
+import {createSample} from '../../src/camera/reference.ts'
 import {createTracker} from '../../src/camera/tracking.ts'
 
 const missing = {faceLandmarks: [], facialTransformationMatrixes: [], faceBlendshapes: []}
@@ -79,6 +80,93 @@ const down = {eyeLookDownLeft:.7, eyeLookDownRight:.65}
 const closed = {eyeBlinkLeft:.85, eyeBlinkRight:.9}
 const left = {eyeLookOutLeft:.5, eyeLookInRight:.6}
 const right = {eyeLookInLeft:.6, eyeLookOutRight:.5}
+
+function eyelids(gap, blink, down, yaw = 0) {
+  const result = face({yaw, eyes:{eyeBlinkLeft:blink, eyeBlinkRight:blink, eyeLookDownLeft:down, eyeLookDownRight:down}})
+  const points = result.faceLandmarks[0]
+  for (const [start, end, top, bottom] of [[362,263,[385,386,387],[380,374,373]], [33,133,[158,159,160],[153,145,144]]]) {
+    points[start] = {x:.3, y:.5}
+    points[end] = {x:.5, y:.5}
+    for (const i of top) points[i] = {x:.4, y:.5-gap/10}
+    for (const i of bottom) points[i] = {x:.4, y:.5+gap/10}
+  }
+  return result
+}
+
+function capture(target, baseline, frame, closed) {
+  const measure = createSample(target, baseline, closed)
+  for (let t = 0; t < 4000; t += 200) assert.ok(!measure(t < 1500 ? missing : frame, t).done)
+  const result = measure(frame, 4000)
+  assert.ok(result.done)
+  return result.sample
+}
+
+test('tuning distinguishes closed lids from downward gaze with a small natural opening and low blink scores', () => {
+  const rest = eyelids(.095, .24, .15)
+  const shut = eyelids(.038, .46, .32)
+  const glance = eyelids(.062, .38, .28)
+  const baseline = readPose(rest)
+  const closed = capture('closed', baseline, shut)
+  const down = capture('down', baseline, glance, closed)
+  assert.ok(closed && down)
+  const options = {sensitivity:'balanced', handwritten:false, baseline:{...baseline, eyes:{closed, down}}}
+  const track = createTracker()
+  const sample = (frame, now, status) => assert.equal(track(frame, now, options).status, status)
+  sample(rest, 0, 'Facing screen')
+  sample(shut, 200, 'Facing screen')
+  sample(rest, 400, 'Facing screen')
+  sample(shut, 600, 'Facing screen')
+  sample(shut, 1200, 'Eyes closed')
+  sample(rest, 1400, 'Facing screen')
+  sample(glance, 1600, 'Facing screen')
+  sample(glance, 2200, 'Looking down')
+  sample(eyelids(.065, .36, .229), 2400, 'Looking down')
+  sample(rest, 2600, 'Facing screen')
+  assert.equal(capture('closed', baseline, rest), undefined)
+  assert.equal(capture('down', baseline, shut, closed), undefined)
+  assert.equal(capture('down', baseline, missing, closed), undefined)
+})
+
+test('only Relaxed uses the side screen calibrations and still flags looking past them or leaving', () => {
+  const main = readPose(face())
+  const left = capture('monitor', main, face({yaw:-32}))
+  const right = capture('monitor', main, face({yaw:36}))
+  assert.ok(left && right)
+  const baseline = {...main, monitors:[left, right]}
+  const options = {sensitivity:'relaxed', handwritten:false, baseline}
+  const track = createTracker()
+  for (const [i,yaw] of [0,-35,31,0,38].entries()) {
+    assert.equal(track(face({yaw}), i*200, options).status, 'Facing screen')
+  }
+  assert.equal(track(face({yaw:60}), 1000, options).status, 'Looking sideways')
+  for (const [i, sensitivity] of ['balanced','strict'].entries()) {
+    assert.equal(track(face({yaw:-35}), 1200+i*200, {...options, sensitivity}).status, 'Looking sideways')
+  }
+  assert.equal(track(face({yaw:-35}), 2000, options).status, 'Facing screen')
+  assert.equal(track(missing, 2200, options).status, 'No face detected')
+  assert.equal(capture('monitor', baseline, face({yaw:-32})), undefined)
+  assert.equal(capture('monitor', main, face({eyes:{eyeLookOutLeft:.8, eyeLookInRight:.8}})), undefined)
+})
+
+test('Strict alerts once after three continuous missing seconds, even when writing, without counting glances or gaps', () => {
+  const options = {sensitivity:'strict', handwritten:true}
+  const track = createTracker()
+  assert.equal(track(face({pitch:30}), 0, options).status, 'Taking notes')
+  assert.equal(track(missing, 200, options).status, 'No face detected')
+  assert.equal(track(missing, 2000, options).notify, false)
+  track(face(), 2200, options)
+  for (let t = 2400; t < 6000; t += 200) assert.equal(track(face({yaw:45}), t, options).notify, false)
+  for (let t = 6000; t <= 17_000; t += 200) {
+    const result = track(missing, t, options)
+    assert.equal(result.notify, t === 9000)
+    assert.equal(result.alert, t >= 9000 ? 'missing' : undefined)
+  }
+  assert.equal(track(face(), 17_200, options).alert, undefined)
+  track(missing, 17_400, options)
+  assert.equal(track(missing, 22_000, options).notify, false)
+  track(missing, 24_000, options)
+  assert.equal(track(missing, 25_000, options).reminders, 2)
+})
 
 test('eye-only signals require both eyes and a sustained direction, ignoring blinks and camera gaps', () => {
   for (const [eyes, status] of [

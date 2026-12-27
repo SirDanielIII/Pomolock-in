@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useRef} from 'react'
 import PlanningSettings from '../planning/PlanningSettings'
 import {RotateCcw, X} from 'lucide-react'
 import {durationMinutes} from '../timer/model'
@@ -11,10 +11,17 @@ function DurationInput({name, seconds}: {name:string; seconds:number}) {
     }}/>
 }
 
-export default function Settings({controller, close}: {controller:TimerController; close:()=>void}) {
+export type SettingsPage = 'timer' | 'planning'
+
+export default function Settings({controller, page, onChange}: {
+  controller: TimerController
+  page: SettingsPage
+  onChange: (page?: SettingsPage) => void
+}) {
   const {timer, send, error} = controller
   const ref = useRef<HTMLDialogElement>(null)
-  const [planning, setPlanning] = useState(false)
+  const planning = page === 'planning'
+  const close = () => onChange()
   useEffect(() => { ref.current?.showModal() }, [])
   return <dialog ref={ref} onCancel={close} aria-labelledby="settings-title">
     <div className="panel-heading">
@@ -22,8 +29,8 @@ export default function Settings({controller, close}: {controller:TimerControlle
       <button className="icon-button" onClick={close} aria-label="Close settings"><X size={19}/></button>
     </div>
     <div className="settings-pages">
-      <button aria-pressed={!planning} onClick={() => setPlanning(false)}>Timer</button>
-      <button aria-pressed={planning} onClick={() => setPlanning(true)}>AI planning</button>
+      <button aria-pressed={!planning} onClick={() => onChange('timer')}>Timer</button>
+      <button aria-pressed={planning} onClick={() => onChange('planning')}>AI planning</button>
     </div>
     {planning ? <PlanningSettings close={close}/> : <form onSubmit={async e => {
       e.preventDefault()

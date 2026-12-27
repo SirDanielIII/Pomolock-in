@@ -112,6 +112,21 @@
 .camera-calibration { margin-top: 10px; color: var(--muted); font-size: 13px; }
 .camera-calibration button { flex: none; padding-inline: 10px; height: 34px; font-size: 13px; }
 
+.camera-tuning {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.tuning-summary, .tuning-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tuning-summary strong, .tuning-summary button { color: var(--accent); }
+.tuning-summary button { margin-left: auto; }
+.camera-tuning p { margin: 6px 0 10px; font-size: 13px; }
+.tuning-actions button { min-height: 34px; height: auto; padding: 6px 10px; font-size: 13px; }
+
 .camera-privacy {
   display: flex;
   align-items: center;

@@ -80,7 +80,9 @@ export function registerTimer(
 
     // Feedback is best effort. Do not hold the command queue while sounds play.
     if (event) {
-      const [title, text] = notices[event]
+      const [title, text] = event === 'away' && message.action === 'away' && message.missingFace
+        ? ['No face detected', 'Move back into the camera view. Your focus timer is still running.']
+        : notices[event]
       showReminder?.(event, title, text, result.skipped ?? false)
       void chrome.notifications.create('pomolock-timer', {
         type: 'basic', iconUrl: 'icons/icon128.png', title, message: text,
