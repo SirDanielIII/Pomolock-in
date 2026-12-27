@@ -127,8 +127,8 @@ test('the AI test accepts distinct sample tasks and rejects duplicate, unrelated
   const fetch = t.mock.method(globalThis, 'fetch', async (_url, options) => {
     const {content, finish_reason = 'stop', refusal, echo} = replies.shift()
     const prompt = JSON.parse(options.body).messages[0].content
-    assert.match(prompt, /exactly two distinct tasks/)
-    assert.match(prompt, /No tools/)
+    assert.match(prompt, /Break this goal into exactly two distinct tasks: Prepare a short class presentation about solar eclipses/)
+    assert.match(prompt, /no introduction or tools/i)
     return Response.json({choices:[{finish_reason, message:{content:echo ? prompt : content, refusal}}]})
   })
   const client = endpointClient(baseUrl, '', signal)

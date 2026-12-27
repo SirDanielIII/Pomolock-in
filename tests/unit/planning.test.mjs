@@ -79,11 +79,11 @@ function cloud(t, response, geminiKey = 'synthetic-key') {
 
 test('cloud planning ignores internal thoughts and uses a single next step', async t => {
   const request = cloud(t, async () => Response.json({
-    candidates: [{content: {parts: [{thought:true, text:'internal'}, {text:'1. Review\n2. Submit'}]}}],
+    candidates: [{content: {parts: [{thought:true, text:'internal'}, {text:'1. Review'}, {text:' notes\n2. Submit'}]}}],
   }))
   const result = await suggest(['Read', 'Write'], 'api')
   assert.equal(result.source, 'Gemini API')
-  assert.deepEqual(result.steps, ['Review'])
+  assert.deepEqual(result.steps, ['Review notes'])
   const [url, options] = request.mock.calls[0].arguments
   assert.equal(new URL(url).origin, 'https://generativelanguage.googleapis.com')
   assert.equal(options.redirect, 'error')

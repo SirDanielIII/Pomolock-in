@@ -137,7 +137,26 @@ function eyeDirection(pose: Pose, options: TrackingOptions, previous?: string, r
   if (strong('up')) return 'Looking up'
 }
 
-function direction(pose: Pose | undefined, eyes: EyeDirection, {sensitivity, baseline, handwritten}: TrackingOptions) {
+type ChinLift = 'clear' | 'slight' | undefined
+
+// A large tilt with a matching nose rise stands on its own. Allow a small
+// margin on release so tiny shifts in either measurement don't flip the label.
+function raisedChin(pose: Pose, {sensitivity, baseline}: TrackingOptions, previous: ChinLift): ChinLift {
+  if (!baseline || sensitivity === 'relaxed' || pose.closed >= limits[sensitivity].blink) return
+  const tilt = baseline.pitch - pose.pitch
+  const rise = baseline.y - pose.y
+  if (tilt > 12 && rise >= .03) return 'clear'
+  if (previous === 'clear' && tilt >= 10 && rise >= .025) return 'clear'
+  // Smaller lifts only resolve a conflicting eye signal. A keyboard glance
+  // typically narrows both lids, even if the chin is raised slightly.
+  if (tilt < (previous ? 3 : 4) || rise < (previous ? .025 : .03)) return
+  const open = Math.min(pose.leftOpen / baseline.leftOpen, pose.rightOpen / baseline.rightOpen)
+  if (!Number.isFinite(open) || open < .95) return
+  // A strong downward score requires both eyes to open wider than at rest.
+  if (pose.down < .5 || open > 1.1) return 'slight'
+}
+
+function direction(pose: Pose | undefined, eyes: EyeDirection, lift: ChinLift, {sensitivity, baseline, handwritten}: TrackingOptions) {
   if (!pose) return 'No face detected'
   const limit = limits[sensitivity]
   const yaw = pose.yaw - (baseline?.yaw ?? 0)
@@ -146,15 +165,7 @@ function direction(pose: Pose | undefined, eyes: EyeDirection, {sensitivity, bas
   const y = baseline?.y ?? .5
   // Rounding when subtracting the calibration angle can put an exact turn just below the cutoff.
   if (Math.abs(yaw) + 1e-9 >= limit.yaw || eyes === 'Looking sideways') return 'Looking sideways'
-  if (pitch <= -limit.up) return 'Looking up'
-  // The eye scores are relative to the face. Raising the chin can produce a
-  // downward score even while looking up. Require a rise from the calibrated
-  // nose position and, for small tilts, both lids wider than at rest.
-  if (baseline && sensitivity !== 'relaxed' && pitch <= -6 && y - pose.y >= .04 &&
-      eyes !== 'Eyes closed' && pose.closed < limit.blink) {
-    const widened = pose.leftOpen > baseline.leftOpen * 1.1 && pose.rightOpen > baseline.rightOpen * 1.1
-    if (pitch < -12 || (eyes === 'Looking down' && widened)) return 'Looking up'
-  }
+  if (pitch <= -limit.up || (lift === 'clear' && eyes !== 'Eyes closed')) return 'Looking up'
   // Looking at a desk foreshortens both eyelids. For a smaller tilt,
   // require a matching drop from the calibrated nose position as well.
   const dipping = baseline && sensitivity === 'balanced' && pitch >= limits.strict.down && pose.y - y >= .06
@@ -207,11 +218,22 @@ function createEyeFilter() {
   let returningSince: number | undefined
   let onScreenSince: number | undefined
   const recent: {time:number; signal:EyeDirection}[] = []
-  return (pose: Pose, now: number, elapsed: number, options: TrackingOptions) => {
+  return (pose: Pose, now: number, elapsed: number, options: TrackingOptions, lift: ChinLift) => {
     const rest = !options.baseline && options.sensitivity !== 'relaxed'
       ? restingEyes(pose, now, elapsed) : undefined
     const steady = rest && headSteady(pose, rest)
     let signal = eyeDirection(pose, options, eyes, steady && Number.isFinite(pose.irisX) ? rest : undefined)
+    // Eye scores are relative to the face. Resolve the conflict before
+    // accumulating dwell, or a held down score leaks through on return.
+    // In Strict, a raised chin can also just cross the sideways threshold
+    // without either the head or irises actually moving sideways.
+    const base = options.baseline
+    const lateralNoise = signal === 'Looking sideways' && base &&
+      (lift === 'clear' || pose.down >= limits.strict.gaze) &&
+      Math.max(pose.left, pose.right) < limits.balanced.gaze && Math.abs(pose.yaw - base.yaw) < 12 &&
+      Math.abs((pose.irisX ?? NaN) - (base.irisX ?? NaN)) < .05
+    const lifted = lift && (signal === 'Looking down' || lateralNoise)
+    if (lifted) signal = 'Looking up'
     // A blink can look like a downward glance, then leave one unreadable
     // frame as the lids reopen. Only bridge it if the same gaze resumes.
     const blinking = steady &&
@@ -220,7 +242,7 @@ function createEyeFilter() {
       pose.rightOpen < rest.rightOpen * .75
     // Don't let one run of borderline samples restart the reminder
     // timer, or let the lower release threshold authorize a reminder.
-    const returning = eyes === 'Looking up' && (!signal || signal === eyes) &&
+    const returning = !lifted && eyes === 'Looking up' && (!signal || signal === eyes) &&
       options.sensitivity !== 'relaxed' && options.baseline
       ? upwardReturn(pose, options.baseline, options.sensitivity === 'strict') : undefined
     if (returning !== undefined) {
@@ -293,6 +315,7 @@ export function createPoseTracker() {
   let previousTime: number | undefined
   let previousFacing = false
   let filterEyes: ReturnType<typeof createEyeFilter> | undefined
+  let lift: ChinLift
   let reference: Pose | undefined
   let sensitivity: Sensitivity | undefined
   let writing: {until:number; baseline?:Pose; sensitivity:Sensitivity} | undefined
@@ -323,9 +346,11 @@ export function createPoseTracker() {
       reference = current.baseline
       sensitivity = current.sensitivity
       filterEyes = createEyeFilter()
+      lift = undefined
     }
-    const gaze = pose && filterEyes?.(pose, now, elapsed, current)
-    let status: Observation['status'] = direction(pose, gaze?.eyes, current)
+    lift = pose && raisedChin(pose, current, elapsed <= interruptionMs ? lift : undefined)
+    const gaze = pose && filterEyes?.(pose, now, elapsed, current, lift)
+    let status: Observation['status'] = direction(pose, gaze?.eyes, lift, current)
     previousFacing = status === 'Facing screen'
     const delays = options.reminderDelays ?? defaultReminderDelays
     // Switching between a visible glance and a missing face starts a fresh

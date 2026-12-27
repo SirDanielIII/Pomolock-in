@@ -9,7 +9,7 @@ import {useReminderDelays} from './ReminderTiming.tsx'
 import './camera.css'
 
 const descriptions: Record<Sensitivity, string> = {
-  relaxed: 'Up to three screens. Only strong glances or closed eyes lasting 4 seconds count.',
+  relaxed: '1–3 screens · 4s glances or closed eyes',
   balanced: 'One screen. Checks head direction and sustained eye movement.',
   strict: 'One screen. Detects smaller head turns and shorter glances.',
 }
@@ -106,7 +106,10 @@ export default function Camera({enabled, tracking, toggleTracking, canPreview, p
             </button>
           ))}
         </div>
-        <p id="sensitivity-info">{descriptions[sensitivity]}</p>
+        <p id="sensitivity-info" title={sensitivity === 'relaxed'
+          ? 'Only strong glances or closed eyes lasting 4 seconds count.' : undefined}>
+          {descriptions[sensitivity]}
+        </p>
         <label className="camera-notes">
           <input type="checkbox" checked={handwritten} aria-label="Handwritten notes"
             onChange={event => setHandwritten(event.target.checked)} />

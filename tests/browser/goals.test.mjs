@@ -2,41 +2,79 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {launchExtension} from './fixtures/extension.mjs'
 
-test('popup lists the three oldest unfinished goals below the workspace button and refills on completion', async t => {
+test('popup shows five unfinished goals in creation order and scrolls only the list for more', async t => {
   const {open} = await launchExtension(t)
   const popup = await open('index.html', page => page.setViewportSize({width:376, height:600}))
   const page = await open('workspace.html')
   const draft = page.getByLabel('New goal')
   const goals = popup.getByRole('group', {name:'Unfinished goals'})
-  const popupHeight = () => popup.locator('.popup').evaluate(el => el.getBoundingClientRect().height)
-  const emptyHeight = await popupHeight()
+  async function checkPopup() {
+    const {height, radius, fits} = await popup.locator('.popup').evaluate(el => ({
+      height: el.getBoundingClientRect().height,
+      radius: getComputedStyle(el).borderRadius,
+      fits: el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth &&
+        document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth,
+    }))
+    assert.equal(radius, '0px')
+    assert.ok(fits && height <= 600)
+    return height
+  }
+  async function checkRows(expected, visible) {
+    const layout = await goals.evaluate(el => {
+      const {top, bottom} = el.getBoundingClientRect()
+      const rows = [...el.querySelectorAll('.current-goal')]
+      const fullyVisible = rows.filter(row => {
+        const box = row.getBoundingClientRect()
+        return box.top >= top && box.bottom <= bottom
+      })
+      return {
+        all: rows.map(row => row.textContent),
+        visible: fullyVisible.map(row => row.textContent),
+        scrolls: el.scrollHeight > el.clientHeight,
+        horizontalOverflow: el.scrollWidth > el.clientWidth,
+      }
+    })
+    assert.deepEqual(layout, {all:expected, visible, scrolls:expected.length > 5, horizontalOverflow:false})
+    await checkPopup()
+  }
+  const emptyHeight = await checkPopup()
   assert.ok(await goals.isHidden())
-  const titles = ['Oldest', 'B', 'C', 'D'.repeat(300)]
-  for (const title of titles) {
+  const titles = ['Oldest', 'B', 'C', 'D'.repeat(300), 'E', 'F', 'Newest']
+  for (const [index, title] of titles.entries()) {
     await draft.fill(title)
     await draft.press('Enter')
-    await page.getByRole('button', {name:'Edit ' + title, exact:true}).waitFor()
+    await goals.getByRole('checkbox', {name:title, exact:true}).waitFor({state:'attached'})
+    const added = titles.slice(0, index + 1)
+    await checkRows(added, added.slice(0, 5))
   }
   await page.getByRole('button', {name:'Reorder Oldest'}).press('ArrowDown')
   await page.locator('.goals-list li').first().getByText('B', {exact:true}).waitFor()
   await popup.reload()
-  await goals.getByText('C', {exact:true}).waitFor()
-  assert.deepEqual(await goals.locator('span').allTextContents(), titles.slice(0, 3))
+  await popup.bringToFront()
+  await checkRows(titles, titles.slice(0, 5))
+  await popup.setViewportSize({width:376, height:510})
+  await checkRows(titles, titles.slice(0, 5))
+  await popup.setViewportSize({width:376, height:600})
   const workspace = await popup.getByRole('button', {name:'Open workspace'}).boundingBox()
   assert.ok((await goals.boundingBox()).y >= workspace.y + workspace.height)
-  await goals.getByRole('checkbox', {name:'B', exact:true}).click()
-  await goals.getByText(titles[3]).waitFor()
-  assert.deepEqual(await goals.locator('span').allTextContents(), [titles[0], titles[2], titles[3]])
-  await page.getByText('1/4', {exact:true}).waitFor()
-  for (const title of [titles[0], titles[2], titles[3]]) {
-    assert.ok(await popup.evaluate(() => document.body.scrollHeight <= 600 && document.body.scrollWidth <= 376))
+  await goals.hover()
+  await popup.mouse.wheel(0, 600)
+  await popup.waitForFunction(() => {
+    const list = document.querySelector('.popup-goals')
+    return list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1
+  })
+  await checkRows(titles, titles.slice(-5))
+  assert.deepEqual(await popup.getByRole('button', {name:'Open workspace'}).boundingBox(), workspace)
+  for (let i = titles.length - 1; i >= 0; i--) {
+    const title = titles[i]
     const checkbox = goals.getByRole('checkbox', {name:title, exact:true})
     await checkbox.click()
     await checkbox.waitFor({state:'detached'})
+    await page.getByText(`${titles.length - i}/${titles.length}`, {exact:true}).waitFor()
+    if (i) await checkRows(titles.slice(0, i), titles.slice(Math.max(i - 5, 0), i))
   }
-  await page.getByText('4/4', {exact:true}).waitFor()
   assert.ok(await goals.isHidden())
-  assert.equal(await popupHeight(), emptyHeight)
+  assert.equal(await checkPopup(), emptyHeight)
 })
 
 test('unavailable Nano leaves planning unconfigured without offering templates', async t => {
@@ -67,9 +105,12 @@ test('workspace saves goals, supports both reorder controls and reviews Nano sug
       availability: async () => 'available',
       create: async () => ({
         async prompt(text) {
+          if (text.includes('solar eclipses')) {
+            window.planInputs.push(text)
+            return 'Outline the eclipse presentation\nDraw the Moon'
+          }
           const input = JSON.parse(text.split('\n').at(-1))
           window.planInputs.push(input)
-          if (text.includes('solar eclipses')) return 'Outline the eclipse presentation\nDraw the Moon'
           if (Array.isArray(input)) return 'Quiz yourself on the equations'
           return 'Review your notes\nBalance three equations'
         },

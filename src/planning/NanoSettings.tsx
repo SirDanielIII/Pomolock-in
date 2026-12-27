@@ -64,12 +64,19 @@ export default function NanoSettings({active, pending, save}: Props) {
       try {
         const answer = await askNano(samplePrompt, signal, report, state, allowDownload)
         if (signal.aborted) return
-        validateSample(answer)
+        try {
+          validateSample(answer)
+        } catch {
+          setCheck({state:'available', error:'Nano replied without two distinct steps for the sample presentation. Try again.'})
+          return
+        }
         setCheck({state:'available', passed:true})
       } catch {
         if (signal.aborted) return
         const current = await nanoAvailability()
-        if (!signal.aborted) setCheck({state:current, error:'Nano couldn’t turn the sample goal into steps.'})
+        if (!signal.aborted) setCheck({state:current, error:current === 'available'
+          ? 'Chrome couldn’t get a response from Nano. Try again.'
+          : 'Nano isn’t ready. Check the download in Chrome AI settings.'})
       }
     })
   }

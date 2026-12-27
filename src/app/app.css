@@ -20,7 +20,7 @@
 #webcam:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 .topbar span { border-left: 1px solid var(--line); margin-left: 15px; padding-left: 18px; color: var(--muted); font-size: 15px; font-weight: 550; }
 
-.popup { width: 376px; background: var(--panel); border-radius: var(--radius); overflow: clip; }
+.popup { display: flow-root; width: 376px; background: var(--panel); --goal-height: 34px; }
 .popup .timer { border: none; padding: 0 18px 18px; box-shadow: none; }
 .open-workspace {
   width: 100%;
@@ -36,7 +36,7 @@
 .open-workspace:hover { background: var(--mint); }
 .open-workspace:focus-visible { outline-offset: -4px; }
 
-/* Keep up to three rows within Chrome's 600px popup height. */
+/* Keep the timer visible within Chrome's 600px popup while the goals scroll. */
 .popup:has(.popup-goals) .timer { padding-bottom: 12px; }
 .popup:has(.popup-goals) .controls { margin: 12px 0; }
 .popup:has(.current-goal:nth-child(2)) .landscape {
@@ -53,7 +53,23 @@
 .popup:has(.current-goal:nth-child(3)) .landscape { height: 196px; padding-top: 9px; }
 .popup:has(.current-goal:nth-child(3)) .digits { --time-height: 54px; margin-block: 3px; }
 .popup:has(.current-goal:nth-child(3)) .digits.long { font-size: 46px; }
-.popup-goals { padding: 8px 12px 10px; }
+.popup:has(.current-goal:nth-child(4)) {
+  --goal-height: 29px;
+  .topbar { padding-block: 9px; }
+  .timer { padding-bottom: 8px; }
+  .controls { margin-block: 10px; }
+  .preset-heading { margin-bottom: 6px; }
+  .open-workspace { padding-block: 8px; }
+  .landscape { height: 189px; }
+  .popup-goals { margin-block: 6px; }
+}
+.popup-goals {
+  margin-block: 8px 10px;
+  padding-inline: 12px;
+  max-height: calc(5 * var(--goal-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .current-goal {
   display: flex;
   gap: 10px;
@@ -61,12 +77,29 @@
   cursor: pointer;
   border-radius: 11px;
   padding: 0 9px;
-  height: 34px;
+  height: var(--goal-height);
   font-size: 14px;
 }
 .current-goal:hover { background: var(--soft); }
 .current-goal input { margin: 0; width: 17px; height: 17px; flex: none; }
 .current-goal span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Chrome can give the toolbar less than 600px on short displays. */
+@media (max-height: 545px) {
+  .popup:has(.current-goal:first-child) .landscape {
+    display: block;
+    height: 102px;
+    padding: 7px 45% 0 0;
+  }
+  .popup:has(.current-goal:first-child) .landscape .digits { --time-height: 42px; margin: 0; }
+  .popup:has(.current-goal:first-child) .landscape .digits.long { font-size: 35px; }
+  [data-theme=dark] .popup:has(.current-goal) .landscape { background: linear-gradient(#172b49, #384d63); }
+  .popup:has(.current-goal:first-child) .landscape img {
+    width: 89%;
+    left: 27%;
+    mask-image: linear-gradient(to right, transparent, black 38%);
+  }
+}
 
 .workspace { max-width: 1344px; padding: 0 36px 36px; margin: auto; --gap: 20px; --bar-gap: 38px; }
 .workspace main {

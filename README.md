@@ -29,7 +29,7 @@ The timer and goals work without an account, a server, or an AI key.
 </td>
 <td valign="top">
 
-**Pick one task.** Add your goals in the workspace. The popup shows the three oldest unfinished goals. Check one off to see the next. In the workspace, click a goal to edit it, drag it to reorder it, or select its handle and use the up and down arrow keys. Reordering the workspace keeps the popup in creation order.
+**Pick one task.** Add your goals in the workspace. The popup shows up to five unfinished goals at a time, oldest first. Scroll the list to see the rest or check off a goal to remove it from the popup. In the workspace, click a goal to edit it, drag it to reorder it, or select its handle and use the up and down arrow keys. Reordering the workspace keeps the popup in creation order.
 
 **Find your rhythm.** The default is three rounds of 40 minutes of focus and a 10-minute break. For a shorter session, try the 20 / 5 preset. Choose **Customize** to set your own pace.
 

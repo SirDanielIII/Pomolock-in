@@ -90,7 +90,7 @@ test('Nano setup reports download status, waits for permission and requires a us
     window.LanguageModel.create = async () => {
       window.nanoStarts++
       window.LanguageModel.availability = async () => 'available'
-      return {prompt:async () => 'OK', destroy() {}}
+      return {prompt:async () => 'Write a poem about spring.\nDebug Python code.', destroy() {}}
     }
   })
   await click('Change provider')
@@ -101,10 +101,16 @@ test('Nano setup reports download status, waits for permission and requires a us
   await dialog.getByText(/On-device AI/).waitFor()
   assert.equal(await page.evaluate(() => window.nanoStarts), 0)
   await click('Download and test Gemini Nano')
-  await dialog.getByRole('alert').waitFor()
+  await dialog.getByRole('alert').filter({hasText:'without two distinct steps'}).waitFor()
   assert.equal(await page.evaluate(() => window.nanoStarts), 1)
   assert.ok(await dialog.getByRole('button', {name:'Save preference'}).isHidden())
   assert.deepEqual(await page.evaluate(() => chrome.storage.local.get('aiProvider')), {})
+  await page.evaluate(() => {
+    window.LanguageModel.create = async () => { throw new Error('Session unavailable') }
+  })
+  await click('Try again')
+  await dialog.getByRole('alert').filter({hasText:'get a response from Nano'}).waitFor()
+  assert.ok(await dialog.getByRole('button', {name:'Save preference'}).isHidden())
   await page.evaluate(sample => {
     window.LanguageModel.create = async () => ({prompt:async () => sample, destroy() {}})
   }, sample)

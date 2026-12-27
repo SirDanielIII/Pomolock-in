@@ -1,8 +1,76 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readPose} from '../../src/camera/pose.ts'
-import {createTracker} from '../../src/camera/tracking.ts'
+import {createPoseTracker, createTracker} from '../../src/camera/tracking.ts'
 import {face, setIris} from './camera-fixtures.mjs'
+
+test('a raised chin stays up through small changes in tilt and never flashes down on return', () => {
+  function frame(pitch, y, gap, down, height) {
+    const result = face({pitch, y, gap, down})
+    for (const iris of [473, 468]) setIris(result.faceLandmarks[0], iris, .4, .5 + .06 * height, .03)
+    return result
+  }
+  const center = frame(6, .54, .35, .12, -.17)
+  const baseline = readPose(center)
+  const raised = frame(-4, .48, .40, .35, -.06)
+  const slight = frame(-2, .49, .37, .30, -.06)
+  const shallow = frame(1, .51, .38, .30, -.06)
+  const openAtRest = frame(1, .505, .34, .32, -.06)
+  const easing = frame(1, .51, .35, .31, -.07)
+  const keyboard = frame(6, .54, .21, .45, -.02)
+  for (const sensitivity of ['balanced', 'strict']) {
+    for (const handwritten of [false, true]) {
+      const options = {sensitivity, handwritten, baseline}
+      for (const start of [raised, slight, shallow, openAtRest]) {
+        const track = createTracker()
+        let now = 0
+        const sample = image => track(image, now += 200, options).status
+        assert.equal(sample(center), 'Facing screen')
+        for (let i = 0; i < 8; i++) sample(start)
+        for (const image of [start, slight, easing, slight, raised, easing]) {
+          assert.equal(sample(image), 'Looking up')
+        }
+        // The filter may bridge one weak frame, but never as a keyboard look.
+        assert.ok(['Looking up', 'Facing screen'].includes(sample(center)))
+        assert.equal(sample(center), 'Facing screen')
+        for (let i = 0; i < 8; i++) sample(keyboard)
+        assert.equal(sample(keyboard), handwritten ? 'Taking notes' : 'Looking down')
+      }
+    }
+  }
+})
+
+test('a clear chin lift tolerates small position changes and releases on center or a camera gap', () => {
+  const baseline = readPose(face({pitch:9, y:.54, gap:.35}))
+  const options = {sensitivity:'balanced', handwritten:false, baseline}
+  const lifted = {...baseline, pitch:-4, y:.505}
+  const borderline = {...baseline, pitch:-2, y:.512}
+  const track = createPoseTracker()
+  assert.equal(track(borderline, 0, options).status, 'Facing screen')
+  for (let t = 200; t <= 2000; t += 200) {
+    assert.equal(track(t % 400 ? lifted : borderline, t, options).status, 'Looking up')
+  }
+  assert.equal(track(baseline, 2200, options).status, 'Facing screen')
+  assert.equal(track(borderline, 2400, options).status, 'Facing screen')
+  assert.equal(track(lifted, 2600, options).status, 'Looking up')
+  assert.equal(track(borderline, 6000, options).status, 'Facing screen')
+})
+
+test('Strict ignores weak lateral noise during a clear lift but respects real sideways movement', () => {
+  const baseline = {...readPose(face({pitch:9, y:.54, gap:.35})), irisX:.5}
+  const options = {sensitivity:'strict', handwritten:false, baseline}
+  const raised = {...baseline, pitch:-6, y:.47, left:.34, irisX:.53}
+  for (const [changes, expected] of [
+    [{}, 'Looking up'], [{pitch:1, down:.32}, 'Looking up'],
+    [{irisX:.68}, 'Looking sideways'], [{yaw:15}, 'Looking sideways'],
+    [{left:.6}, 'Looking sideways'], [{irisX:undefined}, 'Looking sideways'],
+  ]) {
+    const track = createPoseTracker()
+    const pose = {...raised, ...changes}
+    for (let t = 0; t < 1600; t += 200) track(pose, t, options)
+    assert.equal(track(pose, 1600, options).status, expected)
+  }
+})
 
 test('raising the chin can counter a downward eye score without reversing keyboard glances', () => {
   for (const pitch of [-10, 9]) {
@@ -27,6 +95,7 @@ test('raising the chin can counter a downward eye score without reversing keyboa
       hold(center, 'Facing screen')
       hold(keyboard, 'Looking down')
       hold(face({...raised, gap:.2}), 'Looking down')
+      hold(face({...raised, pitch:pitch - 5, gap:.3, down:.6}), 'Looking down')
       hold(face({...raised, pitch}), 'Looking down')
       hold(face({...raised, y:.56}), 'Looking down')
       hold(face({...raised, yaw:32}), 'Looking sideways')

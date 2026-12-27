@@ -11,7 +11,6 @@ export type GoalAction =
 export function oldestOpenGoals(goals: Goal[]) {
   return goals.filter(goal => !goal.completed)
     .sort((a, b) => (a.addedOrder ?? 0) - (b.addedOrder ?? 0))
-    .slice(0, 3)
 }
 
 export function updateGoals(goals: Goal[], action: GoalAction): Goal[] {

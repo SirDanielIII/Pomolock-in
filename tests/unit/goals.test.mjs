@@ -26,14 +26,14 @@ test('reorders in either direction and ignores a stale drop target', () => {
   assert.deepEqual(move(moved, 'A', 'deleted'), moved)
 })
 
-test('the three oldest open goals retain their age across moves, edits, deletions and upgrades', () => {
+test('all unfinished goals retain creation order across moves, edits, deletions and upgrades', () => {
   let goals = ['A', 'B', 'C'].map(id => ({ text:id, id, completed:false }))
   const apply = action => { goals = updateGoals(goals, action) }
   const oldest = () => oldestOpenGoals(goals).map(goal => goal.text)
   apply({type:'add', text:'D'})
   const newest = goals.at(-1).id
   apply({type:'move', id:newest, to:'A'})
-  assert.deepEqual(oldest(), ['A','B','C'])
+  assert.deepEqual(oldest(), ['A','B','C','D'])
   assert.equal(goals[0].id, newest)
   apply({type:'toggle', id:'A'})
   apply({type:'edit', id:'C', text:'Edited'})
@@ -43,7 +43,8 @@ test('the three oldest open goals retain their age across moves, edits, deletion
   apply({type:'move', id:goals.at(-1).id, to:newest})
   assert.deepEqual(oldest(), ['Edited','D','E'])
   apply({type:'toggle', id:'A'})
-  assert.deepEqual(oldest(), ['A','Edited','D'])
+  for (const text of ['F','G','H']) apply({type:'add', text})
+  assert.deepEqual(oldest(), ['A','Edited','D','E','F','G','H'])
 })
 
 test('simultaneous saves to local storage preserve both changes', async t => {

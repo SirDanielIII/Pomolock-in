@@ -80,7 +80,8 @@ async function askCloud(prompt: string, key: string, signal: AbortSignal) {
     return { notice: 'Gemini API returned an incomplete plan.' }
   }
   const parts: { text?: string; thought?: boolean }[] = candidate?.content?.parts ?? []
-  return { answer: parts.filter(part => !part.thought).map(part => part.text).join('\n') }
+  // Gemini can split a sentence between parts. Only its own newlines mark tasks.
+  return { answer: parts.filter(part => !part.thought).map(part => part.text).join('') }
 }
 
 export async function checkGeminiKey(key: string, signal: AbortSignal) {

@@ -18,9 +18,10 @@ export function parseTasks(answer: string, next = false) {
 }
 
 const sample = 'Prepare a short class presentation about solar eclipses'
-// Keep setup cheap even on slow local models. Two short lines exercise the
-// same parser as a full plan without prompting an agent to research the topic.
-export const samplePrompt = 'Give exactly two distinct tasks, 2–4 words each, one per line. No tools or commentary.\n' + JSON.stringify(sample)
+// Keep the goal in the instruction. Nano can ignore a detached JSON string
+// and invent two unrelated tasks instead of breaking down the sample.
+export const samplePrompt = `Break this goal into exactly two distinct tasks: ${sample}.
+Reply with only two short action lines, no introduction or tools.`
 
 export function validateSample(answer: string) {
   // A successful HTTP response can still be an echo, refusal or unrelated text.
