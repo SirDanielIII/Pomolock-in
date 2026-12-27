@@ -1,9 +1,9 @@
 import type {FaceLandmarkerResult} from '@mediapipe/tasks-vision'
-import {createRestingEyes, readPose, type Pose, type Reference} from './pose.ts'
+import {createRestingEyes, headSteady, readPose, type Pose, type Reference} from './pose.ts'
 import {eyeDistance} from './reference.ts'
 import {matchesMonitor} from './monitors.ts'
 import {onScreenEdge} from './edges.ts'
-import {headSteady, tunedVertical, upwardReturn} from './vertical.ts'
+import {tunedVertical, upwardReturn} from './vertical.ts'
 
 const limits = {
   relaxed:  {yaw: 48, down: 36, up: 38, offset: .24, gaze: .80, blink: .85, dwell: 4000},
@@ -34,8 +34,6 @@ function eyeDirection(pose: Pose, options: TrackingOptions, previous?: string, r
   const {sensitivity} = options
   const baseline: Reference | undefined = options.baseline ?? rest
   const {gaze, blink} = limits[sensitivity]
-  const tilt = pose.pitch - (baseline?.pitch ?? 0)
-  const open = baseline ? Math.max(pose.leftOpen / baseline.leftOpen, pose.rightOpen / baseline.rightOpen) : NaN
   const closing = pose.closed - (baseline?.closed ?? 0)
   const closed = pose.closed >= blink && closing >= .12
   // A calibrated resting score can differ between eyes and camera angles.
@@ -44,13 +42,23 @@ function eyeDirection(pose: Pose, options: TrackingOptions, previous?: string, r
     const threshold = previous === label ? gaze * .9 : gaze
     return pose[key] >= threshold && pose[key] - (baseline?.[key] ?? 0) >= threshold * .65
   }
+  // Relaxed allows glances between screens. Only strong, sustained signals
+  // count here, so skip the single-screen iris and eyelid calculations.
+  const sideways = !closed && (strong('left') || strong('right'))
+  if (sensitivity === 'relaxed') {
+    if (closed) return 'Eyes closed'
+    if (sideways) return 'Looking sideways'
+    if (strong('down')) return 'Looking down'
+    if (strong('up')) return 'Looking up'
+    return
+  }
+
   // Looking above the screen can produce a weak up score and a noisy
   // sideways score. Require both irises to rise before accepting it.
   const strict = sensitivity === 'strict'
-  const vertical = sensitivity !== 'relaxed' && baseline?.eyes
-    ? tunedVertical(pose, baseline, strict, previous) : undefined
-  const canLookUp = sensitivity !== 'relaxed' && !closed && !(open < .6) &&
-    pose.up > pose.down && Math.max(pose.left, pose.right) < .6
+  const vertical = baseline?.eyes ? tunedVertical(pose, baseline, strict, previous) : undefined
+  const open = baseline ? Math.max(pose.leftOpen / baseline.leftOpen, pose.rightOpen / baseline.rightOpen) : NaN
+  const canLookUp = !closed && !(open < .6) && pose.up > pose.down && Math.max(pose.left, pose.right) < .6
   if (canLookUp && vertical === 'Looking up') return vertical
   if (canLookUp && !vertical) {
     const holdingUp = previous === 'Looking up'
@@ -72,14 +80,14 @@ function eyeDirection(pose: Pose, options: TrackingOptions, previous?: string, r
     if (up && raised('leftIrisY') && raised('rightIrisY')) return 'Looking up'
   }
   const side = pose.left > pose.right ? 'left' : 'right'
-  const travel = ((pose.irisX ?? NaN) - (baseline?.irisX ?? NaN)) * (side === 'left' ? 1 : -1)
-  if (!closed && sensitivity !== 'relaxed' && pose[side] >= limits.strict.gaze) {
+  if (!closed && pose[side] >= limits.strict.gaze) {
     // A diagonal glance can lower both lids as well as trigger a sideways
     // score. Only accept it when it matches the measured screen boundary.
     if (baseline && (vertical === 'Facing screen' || vertical === 'Looking down') &&
         onScreenEdge(pose, baseline, vertical)) return
     // With only a temporary center, require corroborating iris travel for
     // moderate scores. Keep strong looks and missing landmarks conservative.
+    const travel = ((pose.irisX ?? NaN) - (baseline?.irisX ?? NaN)) * (side === 'left' ? 1 : -1)
     const horizontal = Math.max(pose.down, pose.up) < .3
     // A strong level glance can run out of lateral travel sooner than a
     // diagonal. Keep the full margin when reading an upper corner.
@@ -88,17 +96,11 @@ function eyeDirection(pose: Pose, options: TrackingOptions, previous?: string, r
     if (rest && horizontal && open >= .5 && pose[side] < .8 && travel >= .04 && travel < threshold) return
     if (travel >= threshold && ((horizontal && rest) || vertical === 'Facing screen')) return 'Looking sideways'
   }
-  if (!closed && (strong('left') || strong('right'))) return 'Looking sideways'
-  // Allow normal glances between monitors. Only sustained, strong signals
-  // from both eyes count in Relaxed, without the finer single-screen cues.
-  if (sensitivity === 'relaxed') {
-    if (closed) return 'Eyes closed'
-    if (strong('down')) return 'Looking down'
-    if (strong('up')) return 'Looking up'
-    return
-  }
+  if (sideways) return 'Looking sideways'
+
   // Downward glances and closed eyes can have similar blink scores. When
   // tuned, compare them against each other and the user's natural opening.
+  const tilt = pose.pitch - (baseline?.pitch ?? 0)
   if (baseline?.eyes && Math.abs(tilt) < 13 && Math.abs(pose.yaw - baseline.yaw) < 16) {
     const neutral = eyeDistance(pose, baseline, baseline)
     const shut = eyeDistance(pose, baseline.eyes.closed, baseline)
@@ -200,14 +202,14 @@ function createEyeFilter() {
   return (pose: Pose, now: number, elapsed: number, options: TrackingOptions) => {
     const rest = !options.baseline && options.sensitivity !== 'relaxed'
       ? restingEyes(pose, now, elapsed) : undefined
-    const useRest = rest && headSteady(pose, rest) && Number.isFinite(pose.irisX)
-    let signal = eyeDirection(pose, options, eyes, useRest ? rest : undefined)
+    const steady = rest && headSteady(pose, rest)
+    let signal = eyeDirection(pose, options, eyes, steady && Number.isFinite(pose.irisX) ? rest : undefined)
     // A blink can look like a downward glance, then leave one unreadable
     // frame as the lids reopen. Only bridge it if the same gaze resumes.
-    const blinking = rest &&
+    const blinking = steady &&
       (eyeSignal === 'Looking up' || eyeSignal === 'Looking sideways') &&
       pose.closed - rest.closed >= .12 && pose.leftOpen < rest.leftOpen * .75 &&
-      pose.rightOpen < rest.rightOpen * .75 && headSteady(pose, rest)
+      pose.rightOpen < rest.rightOpen * .75
     // Don't let one run of borderline samples restart the reminder
     // timer, or let the lower release threshold authorize a reminder.
     const returning = eyes === 'Looking up' && (!signal || signal === eyes) &&
@@ -273,29 +275,31 @@ function createEyeFilter() {
 }
 
 export function createTracker() {
+  const track = createPoseTracker()
+  return (frame: FaceLandmarkerResult, now: number, options = defaults) => track(readPose(frame), now, options)
+}
+
+// The guide also inspects the measured head motion, so it can pass the
+// same pose here without extracting the landmarks a second time.
+export function createPoseTracker() {
   let previousTime: number | undefined
   let previousFacing = false
-  let filterEyes = createEyeFilter()
+  let filterEyes: ReturnType<typeof createEyeFilter> | undefined
   let reference: Pose | undefined
   let sensitivity: Sensitivity | undefined
   let writing: {until:number; baseline?:Pose; sensitivity:Sensitivity} | undefined
-  let awaySince: number | undefined
-  let missingSince: number | undefined
-  let alert: Observation['alert']
-  let alertAfter: number | undefined
+  let interval: {kind:keyof ReminderDelays; since:number} | undefined
+  let reminder: {kind:keyof ReminderDelays; delay:number} | undefined
   let reminders = 0
   let facingMs = 0
   let observedMs = 0
 
-  return (result: FaceLandmarkerResult, now: number, options = defaults): Observation => {
+  return (pose: Pose | undefined, now: number, options: TrackingOptions): Observation => {
     const elapsed = previousTime === undefined ? 0 : now - previousTime
     // Ignore time lost to sleep or a suspended camera.
     const gap = elapsed > 2500 || elapsed < 0
     if (gap) {
-      awaySince = undefined
-      missingSince = undefined
-      alert = undefined
-      alertAfter = undefined
+      interval = reminder = undefined
       writing = undefined
     } else {
       observedMs += elapsed
@@ -303,52 +307,45 @@ export function createTracker() {
     }
     previousTime = now
 
-    const pose = readPose(result)
     const monitor = options.sensitivity === 'relaxed' && pose &&
       options.baseline?.monitors?.find(screen => matchesMonitor(pose, screen))
     const current = monitor ? {...options, baseline:monitor} : options
-    if (gap || !pose || current.baseline !== reference || current.sensitivity !== sensitivity) {
+    if (!pose) filterEyes = undefined
+    else if (!filterEyes || gap || current.baseline !== reference || current.sensitivity !== sensitivity) {
       reference = current.baseline
       sensitivity = current.sensitivity
       filterEyes = createEyeFilter()
     }
-    const {eyes, uncertain} = pose ? filterEyes(pose, now, elapsed, current) : {eyes:undefined, uncertain:false}
+    const gaze = pose && filterEyes?.(pose, now, elapsed, current)
+    let status: Observation['status'] = direction(pose, gaze?.eyes, current)
+    previousFacing = status === 'Facing screen'
     const delays = options.reminderDelays ?? defaultReminderDelays
-    // Start timing face loss on the first missing frame, including when a
-    // writing tilt briefly keeps the "Taking notes" label on screen.
-    if (pose) missingSince = undefined
-    else missingSince ??= now
-    const missingMs = missingSince === undefined ? 0 : now - missingSince
-    let status: Observation['status'] = direction(pose, eyes, current)
+    // Switching between a visible glance and a missing face starts a fresh
+    // interval. Time face loss even while the writing label stays visible.
+    const kind = pose ? 'away' : 'missing'
+    if (previousFacing || status === 'Taking notes') interval = undefined
+    else if (interval?.kind !== kind) interval = {kind, since:now}
+    const elapsedMs = interval ? now - interval.since : 0
+    const due = elapsedMs >= delays[kind] * 1000
     if (pose && writingPose(pose, status, options)) {
       writing = {until:now + writingGraceMs, baseline:options.baseline, sensitivity:options.sensitivity}
-    } else if (!pose && writing && options.handwritten && now < writing.until && missingMs < delays.missing * 1000 &&
+    } else if (!pose && writing && options.handwritten && now < writing.until && !due &&
       options.baseline === writing.baseline && options.sensitivity === writing.sensitivity) {
       // Only visible evidence of writing can renew the grace period.
       status = 'Taking notes'
     } else {
       writing = undefined
     }
-    previousFacing = status === 'Facing screen'
     const focused = previousFacing || status === 'Taking notes'
-    // A visible glance and a missing face need separate continuous intervals.
     // Rearm only on a return to focus, so a single absence gets one popup.
-    if (focused || !pose) awaySince = undefined
-    else awaySince ??= now
-    if (focused) {
-      alert = undefined
-      alertAfter = undefined
-    }
-    const kind = pose ? 'away' : 'missing'
-    const elapsedMs = awaySince === undefined ? missingMs : now - awaySince
+    if (focused) reminder = undefined
     const awaySeconds = focused ? 0 : Math.floor(elapsedMs / 1000)
-    const notify = !focused && !alert && !uncertain && elapsedMs >= delays[kind] * 1000
+    const notify = !focused && !reminder && !gaze?.uncertain && due
     if (notify) {
-      alert = kind
-      alertAfter = delays[kind]
+      reminder = {kind, delay:delays[kind]}
       reminders++
     }
     const percent = observedMs ? Math.round(100 * facingMs / observedMs) : null
-    return {status, percent, reminders, notify, alert, alertAfter, awaySeconds}
+    return {status, percent, reminders, notify, alert:reminder?.kind, alertAfter:reminder?.delay, awaySeconds}
   }
 }

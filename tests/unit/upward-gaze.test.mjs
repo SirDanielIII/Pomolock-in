@@ -2,27 +2,20 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readPose} from '../../src/camera/pose.ts'
 import {createTracker} from '../../src/camera/tracking.ts'
+import {face, setIris} from './camera-fixtures.mjs'
 
 // Vary camera pitch and resting eye position while preserving the same
 // movements relative to the screen. The head is still within each run.
 function camera(pitch, scoreOffset, irisOffset) {
-  const angle = pitch * Math.PI / 180
-  const data = [1,0,0,0,0,Math.cos(angle),Math.sin(angle),0,0,-Math.sin(angle),Math.cos(angle),0,0,0,0,1]
   function frame(up, left, right) {
-    const points = [{}, {x:.5, y:.5}]
-    const categories = []
-    for (const [side, iris, a, b, x, shift] of [
-      ['Left',473,362,263,.56,left], ['Right',468,33,133,.44,right],
-    ]) {
-      const y = .45 + .03 * (shift + irisOffset)
+    const result = face({pitch, up:up + scoreOffset})
+    const points = result.faceLandmarks[0]
+    for (const [iris, a, b, x, shift] of [[473,362,263,.56,left], [468,33,133,.44,right]]) {
       points[a] = {x:x - .04, y:.45}
       points[b] = {x:x + .04, y:.45}
-      points[iris] = {x, y}
-      points[iris + 2] = {x, y:y - .015}
-      points[iris + 4] = {x, y:y + .015}
-      categories.push({categoryName:'eyeLookUp' + side, score:up + scoreOffset})
+      setIris(points, iris, x, .45 + .03 * (shift + irisOffset), .015)
     }
-    return {faceLandmarks:[points], facialTransformationMatrixes:[{data}], faceBlendshapes:[{categories}]}
+    return result
   }
   const center = frame(.17, -.19, -.18)
   const top = frame(.22, -.22, -.21)

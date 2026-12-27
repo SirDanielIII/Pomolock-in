@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import test from 'node:test'
 import {createTracker} from '../../src/camera/tracking.ts'
-import {calibrateMainScreen} from './calibrate.mjs'
-import {launchExtension} from './extension.mjs'
-import {poses, usePortrait} from './portrait.mjs'
+import {openCamera, calibrateMainScreen} from './fixtures/camera.mjs'
+import {launchExtension} from './fixtures/extension.mjs'
+import {poses, usePortrait} from './fixtures/portrait.mjs'
 
 // Four renders of MediaPipe's 3D mesh textured with NASA's public-domain
 // astronaut.png (see portrait.mjs). Rotate about the nose to keep it
@@ -48,17 +48,8 @@ test('bundled detector distinguishes centered head poses and only excuses downwa
 })
 
 test('workspace shows live head turns and reminds for sideways looks while allowing notes', async t => {
-  const {context, open} = await launchExtension(t, {
-    args:['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'], timeout:15_000,
-  })
-  const page = await open('workspace.html')
-  await page.evaluate(() => chrome.storage.local.set({muted:true}))
+  const {page, context, click, look} = await openCamera(t)
   await usePortrait(page, true)
-  const click = name => page.getByRole('button', {name, exact:true}).click()
-  const look = async (index, status) => {
-    await page.evaluate(i => { window.pose = i }, index)
-    await page.getByText(status, {exact:true}).waitFor()
-  }
   await click('Start preview')
   await calibrateMainScreen(page)
   await look(1, 'Looking down')

@@ -1,5 +1,6 @@
 import {Coffee, Pause, Play, SkipForward, SlidersHorizontal, Square, Timer as Clock} from 'lucide-react'
-import type {TimerController} from './useTimer'
+import {useCountdown, type TimerController} from './useTimer'
+import './timer.css'
 
 function formatTime(seconds: number) {
   const hours = Math.floor(seconds / 3600)
@@ -10,7 +11,8 @@ function formatTime(seconds: number) {
 const presets = [[20,5], [40,10], [60,15], [75,30]]
 
 export default function Timer({controller, customize}: {controller: TimerController; customize: () => void}) {
-  const {timer, send, ready, seconds, error} = controller
+  const {timer, send, ready, error} = controller
+  const seconds = useCountdown(controller)
   const {timerRunning: running, isWorkPhase: focus, loopsCurrent, loops, workDuration, breakDuration} = timer
   const paused = !running && (!focus || timer.remainingTime < workDuration || loopsCurrent > 1)
   const duration = focus ? workDuration : breakDuration

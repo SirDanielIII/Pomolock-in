@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {launchExtension} from './extension.mjs'
+import {launchExtension} from './fixtures/extension.mjs'
 
 test('unavailable Nano leaves planning unconfigured without offering templates', async t => {
   const {open} = await launchExtension(t)
@@ -87,6 +87,7 @@ test('workspace saves goals, supports both reorder controls and reviews Nano sug
   await button('Save preference').click()
   const picker = panel.getByRole('combobox', {name: 'Goal to break down'})
   await picker.waitFor()
+  assert.equal(await page.evaluate(async () => (await chrome.storage.local.get('aiProvider')).aiProvider), 'nano')
   assert.ok(await button('Break down goal').isDisabled())
   await picker.selectOption({label: 'Research (completed)'})
   assert.ok(await button('Break down goal').isEnabled())

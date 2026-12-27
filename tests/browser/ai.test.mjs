@@ -1,90 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {launchExtension} from './extension.mjs'
-
-const fakeKey = 'fake-test-key-for-intercepted-requests-only'
-const cloudStep = 'Sketch a map of the solar system'
-const nextStep = 'Label the inner planets'
-const sample = 'Outline the solar eclipse presentation\nDraw the Moon'
-const nanoStep = 'Read one page about Saturn'
-
-function completion(text) {
-  return { candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] }
-}
-
-async function openPlanner(t, status = 200) {
-  const {context, open, errors} = await launchExtension(t, {
-    args: ['--host-resolver-rules=MAP generativelanguage.googleapis.com ~NOTFOUND'],
-  })
-  const requests = []
-  const checks = []
-  // Never send even synthetic goals or credentials to an external service.
-  await context.route(/^https?:\/\//, route => {
-    const request = route.request()
-    const url = new URL(request.url())
-    if (url.origin !== 'https://generativelanguage.googleapis.com') {
-      errors.push('Unexpected request to ' + url.origin)
-      return route.abort()
-    }
-    const prompt = request.postDataJSON().contents[0].parts[0].text
-    const call = { url, method: request.method(), headers: request.headers(), body: request.postData() }
-    if (prompt.includes('solar eclipses')) {
-      checks.push(call)
-      return route.fulfill({json:completion(sample)})
-    }
-    requests.push(call)
-    const text = prompt.startsWith('Suggest one new task') ? nextStep : cloudStep + '\nLook up orbital periods'
-    return route.fulfill({
-      status,
-      json: status === 200
-        ? completion(text)
-        : { error: { message: 'synthetic API failure' } },
-    })
-  })
-  const page = await open('workspace.html', page => page.addInitScript(({step, sample}) => {
-    window.nanoStarts = 0
-    Object.defineProperty(window, 'LanguageModel', { value: {
-      availability: async () => 'available',
-      create: async () => {
-        window.nanoStarts++
-        return { prompt: async prompt => prompt.includes('solar eclipses') ? sample : step, destroy() {} }
-      },
-    } })
-  }, {step:nanoStep, sample}))
-  const click = name => page.getByRole('button', { name, exact: true }).click()
-  const draft = page.getByLabel('New goal', { exact: true })
-  await draft.fill('Unrelated example task')
-  await click('Add goal')
-  await page.getByRole('button', { name: 'Edit Unrelated example task' }).waitFor()
-  await draft.fill('Study astronomy')
-  await click('Plan with AI')
-  const key = page.getByLabel('Gemini API key', { exact: true })
-  await key.waitFor()
-  assert.equal(await key.getAttribute('type'), 'password')
-  assert.doesNotMatch(await page.locator('.ai-settings').first().innerText(), /Gemini \d|Flash-Lite/i)
-  assert.equal(requests.length, 0)
-  assert.equal(checks.length, 0)
-  const saveKey = async () => {
-    await key.fill(fakeKey)
-    await page.getByText('Gemini API passed the planning check.').waitFor()
-    assert.equal(checks.length, 1)
-    assert.equal(checks[0].headers['x-goog-api-key'], fakeKey)
-    assert.doesNotMatch(checks[0].body, /Study astronomy|Unrelated example task/)
-    await click('Save key')
-    await page.getByRole('button', { name: 'Break down goal' }).waitFor()
-    assert.equal(requests.length, 0)
-    assert.equal(await page.evaluate(async () => (await chrome.storage.session.get('geminiKey')).geminiKey), fakeKey)
-    for (const area of ['sync', 'local']) {
-      const persisted = await page.evaluate(name => chrome.storage[name].get(null), area)
-      assert.ok(!JSON.stringify(persisted).includes(fakeKey))
-    }
-  }
-  const settings = async () => {
-    await click('Settings')
-    await click('AI planning')
-  }
-  return { page, click, requests, checks, saveKey, settings }
-}
+import {openPlanner, assertGraySpinner, fakeKey, nanoStep, cloudStep, nextStep, completion} from './fixtures/planner.mjs'
 
 test('copying and revealing unsaved keys preserves the draft without submitting or rechecking', async t => {
   const {page, click, checks, requests} = await openPlanner(t)
@@ -128,16 +44,6 @@ test('copying and revealing unsaved keys preserves the draft without submitting 
   assert.equal(requests.length, 0)
 })
 
-test('first use can skip the key and run Gemini Nano without any network requests', async t => {
-  const { page, click, requests } = await openPlanner(t)
-  await click('Use Gemini Nano')
-  await click('Save preference')
-  await click('Break down goal')
-  await page.getByText(nanoStep, { exact: true }).waitFor()
-  assert.equal(await page.evaluate(async () => (await chrome.storage.local.get('aiProvider')).aiProvider), 'nano')
-  assert.equal(requests.length, 0)
-})
-
 test('Change provider opens AI settings directly during setup and after saving', async t => {
   const {page, click, requests, saveKey} = await openPlanner(t)
   const dialog = page.getByRole('dialog')
@@ -158,67 +64,6 @@ test('Change provider opens AI settings directly during setup and after saving',
     await dialog.waitFor({state:'hidden'})
     await goals.getByText(provider, {exact:true}).waitFor()
   }
-  assert.equal(requests.length, 0)
-})
-
-async function assertGraySpinner(container) {
-  const color = await container.locator('.lucide-loader-circle').evaluate(icon => getComputedStyle(icon).color)
-  assert.match(color, /^rgb\((\d+), \1, \1\)$/)
-}
-
-test('Nano shows spinners only while checking and keeps information separate from results', async t => {
-  const {page, click} = await openPlanner(t)
-  await page.emulateMedia({reducedMotion:'no-preference'})
-  await page.evaluate(() => {
-    window.availability = Promise.withResolvers()
-    window.planCheck = Promise.withResolvers()
-    window.LanguageModel.availability = () => window.availability.promise
-    window.LanguageModel.create = async () => ({prompt:() => window.planCheck.promise, destroy() {}})
-  })
-  await click('Change provider')
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('radio', {name:'Gemini Nano'}).check()
-  const row = text => dialog.locator('li').filter({hasText:text})
-  const animation = text => row(text).locator('.lucide-loader-circle').evaluate(icon => getComputedStyle(icon).animationName)
-  assert.notEqual(await animation('Checking for Nano'), 'none')
-  await page.evaluate(() => window.availability.resolve('available'))
-  assert.notEqual(await animation('Trying a sample goal'), 'none')
-  await assertGraySpinner(dialog)
-  assert.equal(await row('Nano is downloaded').locator('.lucide-check').count(), 1)
-  await page.emulateMedia({reducedMotion:'reduce'})
-  assert.equal(await animation('Trying a sample goal'), 'none')
-  await page.evaluate(sample => window.planCheck.resolve(sample), sample)
-  await row('Ready to plan').locator('.lucide-check').waitFor()
-  assert.equal(await dialog.locator('.lucide-loader-circle').count(), 0)
-  for (const text of ['Runs on your device', 'No API key needed']) {
-    await row(text).waitFor()
-    assert.equal(await row(text).locator('svg').count(), 0)
-  }
-})
-
-test('Manage Gemini Nano opens Chrome AI settings without switching providers or starting a download', async t => {
-  const {page, click, requests} = await openPlanner(t)
-  await click('Change provider')
-  const dialog = page.getByRole('dialog')
-  const management = dialog.getByText('Manage Gemini Nano', {exact:true})
-  assert.ok(await management.isHidden())
-  await dialog.getByRole('radio', {name:'Gemini Nano'}).check()
-  await dialog.getByText(/Nano is downloaded/).waitFor()
-  await management.click()
-  await dialog.getByText(/To delete Nano/).waitFor()
-  assert.deepEqual(await page.evaluate(() => chrome.storage.local.get('aiProvider')), {})
-  await click('Save preference')
-  await dialog.waitFor({state:'hidden'})
-  await page.evaluate(() => { window.nanoStarts = 0 })
-  await click('Change provider')
-  await dialog.getByText('Manage Gemini Nano', {exact:true}).click()
-  await dialog.getByText(/Other Chrome features/).waitFor()
-  const opened = page.context().waitForEvent('page')
-  await click('Open Chrome AI settings')
-  const settings = await opened
-  await settings.waitForURL('chrome://settings/ai')
-  assert.ok(await dialog.getByRole('radio', {name:'Gemini Nano'}).isChecked())
-  assert.equal(await page.evaluate(() => window.nanoStarts), 0)
   assert.equal(requests.length, 0)
 })
 
@@ -299,31 +144,6 @@ test('planning shows cancellable progress for a breakdown and the next step', {t
   await page.getByText(nextStep, {exact: true}).waitFor()
   assert.equal(await status.count(), 0)
   assert.equal(await cancel.count(), 0)
-  assert.equal(requests.length, 0)
-})
-
-test('a cancelled Nano prompt cannot clear a newer generation or show stale suggestions', async t => {
-  const { page, click, requests } = await openPlanner(t)
-  await click('Use Gemini Nano')
-  await click('Save preference')
-  await page.evaluate(() => {
-    window.prompts = []
-    // Simulate a local model that finishes after the user cancels.
-    window.LanguageModel.create = async () => ({
-      prompt: () => new Promise(resolve => window.prompts.push(resolve)),
-      destroy() {},
-    })
-  })
-  await click('Break down goal')
-  await page.waitForFunction(() => window.prompts.length === 1)
-  await click('Cancel')
-  await click('Suggest next step')
-  await page.waitForFunction(() => window.prompts.length === 2)
-  await page.evaluate(() => window.prompts[0]('Discard this old result'))
-  await page.getByRole('status').getByText('Generating next step…').waitFor()
-  await page.evaluate(step => window.prompts[1](step), nanoStep)
-  await page.getByText(nanoStep, {exact: true}).waitFor()
-  assert.equal(await page.getByText('Discard this old result').count(), 0)
   assert.equal(requests.length, 0)
 })
 
@@ -452,6 +272,11 @@ test('accepted suggestions persist and the next step uses only saved goals', asy
 
 test('a rate limit offers Nano and blocks repeated API calls during cooldown', async t => {
   const { page, click, requests, saveKey } = await openPlanner(t, 429)
+  async function acceptNano() {
+    await page.getByText('Use Gemini Nano for this request?').waitFor()
+    await click('Use Gemini Nano')
+    await page.getByText(nanoStep, { exact: true }).waitFor()
+  }
   await saveKey()
   await click('Change provider')
   await page.getByRole('dialog').getByRole('checkbox', {name:'Remember API key on this device'}).check()
@@ -462,24 +287,18 @@ test('a rate limit offers Nano and blocks repeated API calls during cooldown', a
   assert.equal(local.geminiKey.version, 1)
   assert.ok(!JSON.stringify(local).includes(fakeKey))
   await click('Break down goal')
-  await page.getByText('Use Gemini Nano for this request?').waitFor()
-  await click('Use Gemini Nano')
-  await page.getByText(nanoStep, { exact: true }).waitFor()
+  await acceptNano()
   assert.equal(requests.length, 1)
   assert.equal(requests[0].headers['x-goog-api-key'], fakeKey)
   assert.ok(!(await page.locator('body').innerText()).includes(fakeKey))
   await click('Skip')
   await click('Suggest next step')
-  await page.getByText('Use Gemini Nano for this request?').waitFor()
-  await click('Use Gemini Nano')
-  await page.getByText(nanoStep, { exact: true }).waitFor()
+  await acceptNano()
   assert.equal(requests.length, 1)
   await click('Skip')
   await page.evaluate(() => chrome.storage.session.set({ geminiRetryAt: Date.now() - 1000 }))
   await click('Break down goal')
-  await page.getByText('Use Gemini Nano for this request?').waitFor()
-  await click('Use Gemini Nano')
-  await page.getByText(nanoStep, { exact: true }).waitFor()
+  await acceptNano()
   assert.equal(requests.length, 2)
   assert.equal(requests[1].headers['x-goog-api-key'], fakeKey)
 })
@@ -498,87 +317,6 @@ test('a failed replacement check keeps the working Gemini key and offers Nano wi
   assert.ok(await dialog.getByRole('button', {name:'Use Gemini Nano'}).isVisible())
   assert.equal(await page.evaluate(() => window.nanoStarts), 0)
   assert.deepEqual(await page.evaluate(() => chrome.storage.session.get('geminiKey')), {geminiKey:fakeKey})
-})
-
-test('Nano setup reports download status, waits for permission and requires a usable sample plan', async t => {
-  const {page, click} = await openPlanner(t)
-  await page.evaluate(() => {
-    window.LanguageModel.availability = async () => 'downloadable'
-    window.LanguageModel.create = async () => {
-      window.nanoStarts++
-      window.LanguageModel.availability = async () => 'available'
-      return {prompt:async () => 'OK', destroy() {}}
-    }
-  })
-  await click('Change provider')
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('radio', {name:'Gemini Nano'}).check()
-  await dialog.getByText(/Nano needs a download/).waitFor()
-  await dialog.getByText('Manage Gemini Nano', {exact:true}).click()
-  await dialog.getByText(/On-device AI/).waitFor()
-  assert.equal(await page.evaluate(() => window.nanoStarts), 0)
-  await click('Download and test Gemini Nano')
-  await dialog.getByRole('alert').waitFor()
-  assert.equal(await page.evaluate(() => window.nanoStarts), 1)
-  assert.ok(await dialog.getByRole('button', {name:'Save preference'}).isHidden())
-  assert.deepEqual(await page.evaluate(() => chrome.storage.local.get('aiProvider')), {})
-  await page.evaluate(sample => {
-    window.LanguageModel.create = async () => ({prompt:async () => sample, destroy() {}})
-  }, sample)
-  await click('Try again')
-  await dialog.getByText(/is downloaded/).waitFor()
-  await click('Save preference')
-  await dialog.waitFor({state:'hidden'})
-  assert.deepEqual(await page.evaluate(() => chrome.storage.local.get('aiProvider')), {aiProvider:'nano'})
-})
-
-test('a failed plan needs explicit one-time consent before starting a Nano download', async t => {
-  const {page, click, saveKey, requests} = await openPlanner(t, 503)
-  await saveKey()
-  await page.evaluate(() => { window.LanguageModel.availability = async () => 'downloadable' })
-  const offer = page.getByText(/Nano needs a download/)
-  await click('Break down goal')
-  await offer.waitFor()
-  await click('Cancel')
-  await click('Suggest next step')
-  await offer.waitFor()
-  assert.ok(await page.getByRole('button', {name:/template/i}).isHidden())
-  await click('Cancel')
-  assert.ok(await page.getByRole('button', {name:'Add suggestion'}).isHidden())
-  await click('Break down goal')
-  await offer.waitFor()
-  assert.equal(await page.evaluate(() => window.nanoStarts), 0)
-  await click('Download and use Gemini Nano')
-  await page.getByText(nanoStep, {exact:true}).waitFor()
-  assert.equal(await page.evaluate(() => window.nanoStarts), 1)
-  assert.equal(requests.length, 3)
-  assert.deepEqual(await page.evaluate(() => chrome.storage.local.get('aiProvider')), {aiProvider:'api'})
-})
-
-test('canceling a Nano setup download leaves the provider unchanged and drops late progress', async t => {
-  const {page, click} = await openPlanner(t)
-  await page.evaluate(() => {
-    window.LanguageModel.availability = async () => 'downloadable'
-    window.LanguageModel.create = ({signal, monitor}) => {
-      const events = new EventTarget()
-      monitor(events)
-      events.dispatchEvent(new ProgressEvent('downloadprogress', {loaded:0.5}))
-      return new Promise((resolve, reject) => signal.addEventListener('abort', () => {
-        window.aborted = true
-        events.dispatchEvent(new ProgressEvent('downloadprogress', {loaded:1}))
-        reject(signal.reason)
-      }))
-    }
-  })
-  await click('Use Gemini Nano')
-  await click('Download and test Gemini Nano')
-  await page.getByText(/Downloading Gemini Nano/).waitFor()
-  await click('Cancel')
-  await page.getByText(/Nano needs a download/).waitFor()
-  assert.ok(await page.evaluate(() => window.aborted))
-  assert.deepEqual(await page.evaluate(() => chrome.storage.local.get('aiProvider')), {})
-  await click('Back to Gemini API')
-  await page.getByLabel('Gemini API key', {exact:true}).waitFor()
 })
 
 test('a short typing pause does not check a partial Gemini key', async t => {

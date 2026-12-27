@@ -1,5 +1,5 @@
 import {isDistinctMonitor} from './monitors.ts'
-import {edgeTargets, isSideTarget, type Pose, type Reference} from './pose.ts'
+import {edgeTargets, headSteady, isSideTarget, outsideCenter, type Pose, type Reference} from './pose.ts'
 import {verticalRange} from './vertical.ts'
 import {validSide} from './edges.ts'
 
@@ -31,8 +31,7 @@ function readSample(value: unknown): Pose | undefined {
 export function readCalibration(record: unknown): Reference | undefined {
   if (!record || typeof record !== 'object' || !('version' in record) || record.version !== 1) return
   const base: Reference | undefined = readSample(record)
-  if (!base || Math.abs(base.pitch) > 25 || Math.abs(base.yaw) > 22 ||
-      Math.abs(base.x - .5) > .25 || Math.abs(base.y - .5) > .25) return
+  if (!base || outsideCenter(base)) return
   if ('eyes' in record) {
     const eyes = record.eyes
     if (!eyes || typeof eyes !== 'object' || !('closed' in eyes) || !('down' in eyes)) return
@@ -43,7 +42,7 @@ export function readCalibration(record: unknown): Reference | undefined {
     for (const key of [...edgeTargets, 'up'] as const) {
       if (!(key in eyes)) continue
       const pose = readSample((eyes as Record<string, unknown>)[key])
-      if (!pose || Math.abs(pose.pitch - base.pitch) > 12 || Math.abs(pose.yaw - base.yaw) > 12) return
+      if (!pose || !headSteady(pose, base)) return
       if (isSideTarget(key) && !validSide(pose, base, key)) return
       base.eyes[key] = pose
     }

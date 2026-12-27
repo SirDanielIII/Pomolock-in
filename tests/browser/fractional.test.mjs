@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
-import {launchExtension} from './extension.mjs'
+import {launchExtension} from './fixtures/extension.mjs'
 
 async function openPopup(t) {
   const {worker, open} = await launchExtension(t, {timeout:6_000})

@@ -1,4 +1,4 @@
-import type {Pose, Reference} from './pose.ts'
+import {headSteady, type Pose, type Reference} from './pose.ts'
 
 type Direction = 'up' | 'down'
 
@@ -26,10 +26,6 @@ export function verticalRange(base: Pose, dir: Direction, edge: Pose, away: Pose
   if (outside >= .065 && outside - safe >= .035 && away[dir] >= edge[dir] - .025) {
     return {safe, outside, irises}
   }
-}
-
-export function headSteady(pose: Pose, base: Pose) {
-  return Math.abs(pose.pitch - base.pitch) <= 12 && Math.abs(pose.yaw - base.yaw) <= 12
 }
 
 function entryFraction(strict: boolean) {
@@ -73,11 +69,9 @@ export function tunedVertical(pose: Pose, base: Reference, strict: boolean, prev
     const away = dir === 'up' ? up : down
     const range = edge && away && verticalRange(base, dir, edge, away)
     const change = verticalChange(pose, base, dir, range?.irises)
-    if (!range || !Number.isFinite(change)) {
-      // A partial profile must not suppress the other direction's fallback.
-      if (!Number.isFinite(change) || change > .04) return
-      continue
-    }
+    // A partial profile must not suppress the other direction's fallback.
+    if (!Number.isFinite(change) || (!range && change > .04)) return
+    if (!range) continue
     const label = dir === 'up' ? 'Looking up' : 'Looking down'
     const fraction = previous === label ? .25 : entryFraction(strict)
     if (change >= range.safe + fraction * (range.outside - range.safe)) return label

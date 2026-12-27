@@ -1,6 +1,6 @@
 # Camera sampling benchmark
 
-Run `npm run build` and then `node scripts/benchmark-camera.mjs` from the project root. The [benchmark](../scripts/benchmark-camera.mjs) runs for about two minutes in an isolated, headless Chromium profile. It feeds the bundled MediaPipe detector [rendered portraits](../tests/browser/portrait.mjs) directly. It never opens a webcam.
+Run `npm run build` and then `node scripts/benchmark-camera.mjs` from the project root. The [benchmark](../scripts/benchmark-camera.mjs) runs for about two minutes in an isolated, headless Chromium profile. It feeds the bundled MediaPipe detector [rendered portraits](../tests/browser/fixtures/portrait.mjs) directly. It never opens a webcam.
 
 ## What the test measures
 

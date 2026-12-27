@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {calibrateMainScreen} from './calibrate.mjs'
-import {launchExtension} from './extension.mjs'
-import {usePortrait} from './portrait.mjs'
+import {calibrateMainScreen} from './fixtures/camera.mjs'
+import {launchExtension} from './fixtures/extension.mjs'
+import {usePortrait} from './fixtures/portrait.mjs'
 
 async function workspace(browser) {
   return browser.open('workspace.html', page => page.addInitScript(() => {

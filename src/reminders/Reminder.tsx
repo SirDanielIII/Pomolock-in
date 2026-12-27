@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowUpRight, Coffee, CircleCheck, Globe, ListChecks, Timer, Video} from 'lucide-react'
 import {openWorkspace} from '../shared/openWorkspace'
+import {watchStorage} from '../shared/storage'
 import type {Reminder} from '../background/reminders'
 import {useTheme} from '../shared/useTheme'
 import './reminder.css'
@@ -13,29 +14,21 @@ function ReminderWindow() {
   useTheme()
   useEffect(() => {
     let timeout: number
-    let revision = 0
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') window.close()
     }
-    async function refresh() {
-      const current = ++revision
-      const {reminder} = await chrome.storage.session.get<{reminder?:Reminder}>('reminder')
-      if (revision !== current) return
+    // The worker reuses this window. Replacing a reminder restarts its expiry.
+    const stop = watchStorage(chrome.storage.session, 'reminder', value => {
+      const reminder = value as Reminder | undefined
       clearTimeout(timeout)
       if (!reminder || reminder.expires <= Date.now()) return window.close()
       setAlert(reminder)
       timeout = window.setTimeout(() => window.close(), reminder.expires - Date.now())
-    }
-    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
-      if (changes.reminder) void refresh()
-    }
-    chrome.storage.session.onChanged.addListener(changed)
+    }, () => window.close())
     window.addEventListener('keydown', closeOnEscape)
-    void refresh()
     return () => {
-      revision++
       clearTimeout(timeout)
-      chrome.storage.session.onChanged.removeListener(changed)
+      stop()
       window.removeEventListener('keydown', closeOnEscape)
     }
   }, [])

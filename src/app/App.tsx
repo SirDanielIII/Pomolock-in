@@ -3,13 +3,11 @@ import {createRoot} from 'react-dom/client'
 import {Moon, Settings2, Sun, Video, VideoOff, Volume2, VolumeX} from 'lucide-react'
 import {useCameraControls, type CameraControls} from '../camera/useCameraControls'
 import {useTheme} from '../shared/useTheme'
-import {useLocalValue} from '../shared/useLocalValue'
+import {useLocalValue} from '../shared/storage'
 import type {TimerState} from '../timer/model'
 import {useTimer} from '../timer/useTimer'
 import Timer from '../timer/Timer'
 import Settings, {type SettingsPage} from './Settings'
-import '../timer/timer.css'
-import './settings.css'
 import './app.css'
 
 type AppProps = {
@@ -49,6 +47,7 @@ function App({view, Page}: AppProps) {
   const camera = useCameraControls(controller.timer)
   const webcamOff = !camera.enabled && !camera.preview
   const muted = useLocalValue('muted', false)
+  const soundLabel = muted ? 'Unmute sounds' : 'Mute sounds'
   const customize = () => setSettings('timer')
   const controls = <Timer controller={controller} customize={customize}/>
 
@@ -64,8 +63,7 @@ function App({view, Page}: AppProps) {
           {webcamOff ? <VideoOff size={18}/> : <Video size={18}/>} <b>Webcam</b>
         </button>
       </>}
-      <button className="icon-button sound" title={muted ? 'Unmute sounds' : 'Mute sounds'}
-        aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
+      <button className="icon-button sound" title={soundLabel} aria-label={soundLabel}
         onClick={() => chrome.storage.local.set({muted:!muted})}>
         {muted ? <VolumeX size={19}/> : <Volume2 size={19}/>}
       </button>

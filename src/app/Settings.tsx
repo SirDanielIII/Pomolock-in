@@ -3,6 +3,7 @@ import PlanningSettings from '../planning/PlanningSettings'
 import {RotateCcw, X} from 'lucide-react'
 import {durationMinutes} from '../timer/model'
 import type {TimerController} from '../timer/useTimer'
+import './settings.css'
 
 function DurationInput({name, seconds}: {name:string; seconds:number}) {
   return <input type="number" name={name} defaultValue={durationMinutes(seconds)}

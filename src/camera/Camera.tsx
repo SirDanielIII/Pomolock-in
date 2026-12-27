@@ -1,57 +1,12 @@
-import {useCallback, useEffect, useReducer, useState} from 'react'
 import {Check, Play, RefreshCw, ScanFace, ShieldCheck, Square, Video} from 'lucide-react'
-import {useLocalPreference} from '../shared/useLocalValue.ts'
-import {disconnectedMessage} from './capture.ts'
+import {useLocalPreference} from '../shared/storage.ts'
 import {screenPoints} from './pose.ts'
 import {defaultReminderDelays, validDelay, type Sensitivity} from './tracking.ts'
-import {initialCamera, useCalibration} from './useCalibration.ts'
+import {useCameraSource} from './useCameraSource.ts'
 import type {CameraControls} from './useCameraControls.ts'
 import Preview from './Preview.tsx'
 import ReminderTiming from './ReminderTiming.tsx'
 import './camera.css'
-
-type ReportError = (message: string) => void
-
-function useCameras(onError: ReportError) {
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
-  const [deviceId, setDeviceId] = useState(initialCamera?.deviceId ?? '')
-  const [defaultCamera, setDefaultCamera] = useState(initialCamera?.deviceId ? undefined : initialCamera?.cameraId)
-  const [listError, setListError] = useState(false)
-  const [revision, refresh] = useReducer((value: number) => value + 1, 0)
-
-  useEffect(() => {
-    navigator.mediaDevices?.addEventListener('devicechange', refresh)
-    return () => navigator.mediaDevices?.removeEventListener('devicechange', refresh)
-  }, [])
-
-  useEffect(() => {
-    // Enumeration never requests permission. Chrome can withhold IDs and names until capture.
-    let stale = false
-    navigator.mediaDevices?.enumerateDevices().then(list => {
-      if (stale) return
-      const available = list.filter(item => item.kind === 'videoinput' && item.deviceId)
-      setDevices(available)
-      setListError(false)
-      if (deviceId && !available.some(item => item.deviceId === deviceId) &&
-          !list.some(item => item.kind === 'videoinput' && !item.deviceId)) {
-        // Never fall back to capturing another device without an explicit restart.
-        onError(disconnectedMessage)
-        setDeviceId('')
-      }
-    }, () => {
-      if (!stale) setListError(true)
-    })
-    return () => { stale = true }
-  }, [deviceId, onError, revision])
-
-  const onReady = useCallback((id: string) => {
-    // The live track is authoritative if the system default has changed.
-    if (!deviceId) setDefaultCamera(id)
-    refresh()
-  }, [deviceId])
-  const cameraId = deviceId || (defaultCamera ?? devices[0]?.deviceId ?? '')
-  return {deviceId, setDeviceId, devices, listError, refresh, onReady, cameraId}
-}
 
 const descriptions: Record<Sensitivity, string> = {
   relaxed: 'Up to three screens. Only strong glances or closed eyes lasting 4 seconds count.',
@@ -61,8 +16,7 @@ const descriptions: Record<Sensitivity, string> = {
 
 export default function Camera({enabled, tracking, toggleTracking, canPreview, preview, togglePreview, calibrating, setCalibrationOpen,
   error, clearError, stopWithError}: CameraControls) {
-  const {deviceId, setDeviceId, devices, listError, refresh, onReady, cameraId} = useCameras(stopWithError)
-  const {baseline, save, error:calibrationError} = useCalibration(deviceId, cameraId)
+  const {deviceId, setDeviceId, devices, listError, refresh, onReady, baseline, save, calibrationError} = useCameraSource(stopWithError)
   const [saved, setSensitivity] = useLocalPreference<Sensitivity>('cameraSensitivity', 'balanced')
   const sensitivity = saved === 'strict' || saved === 'relaxed' ? saved : 'balanced'
   const [handwritten, setHandwritten] = useLocalPreference('handwrittenNotes', false)

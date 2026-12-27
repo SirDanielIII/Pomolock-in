@@ -1,7 +1,7 @@
 // After npm run build, run node scripts/benchmark-camera.mjs. No webcam access.
 import {readFile} from 'node:fs/promises'
-import {launchExtension} from '../tests/browser/extension.mjs'
-import {poses} from '../tests/browser/portrait.mjs'
+import {launchExtension} from '../tests/browser/fixtures/extension.mjs'
+import {poses} from '../tests/browser/fixtures/portrait.mjs'
 
 let close
 const {open} = await launchExtension({after:fn => { close = fn }}, {

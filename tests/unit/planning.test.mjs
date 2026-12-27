@@ -10,42 +10,30 @@ function assertNoSuggestions(result) {
   assert.ok(result.notice)
 }
 
-test('on-device planning uses the focus duration, strips list markers and returns one next task', async t => {
-  const prompts = []
-  let destroyed = 0
-  globalThis.LanguageModel = {
-    availability: async () => 'available',
-    create: async () => ({
-      async prompt(text) {
-        prompts.push(text)
-        return '1. Draft\n\n- Proofread\n'
-      },
-      destroy: () => { destroyed++ },
-    }),
-  }
+function nanoSession(t, respond) {
+  const prompt = t.mock.fn(respond)
+  const destroy = t.mock.fn()
+  globalThis.LanguageModel = {availability: async () => 'available', create: async () => ({prompt, destroy})}
   t.after(() => { delete globalThis.LanguageModel })
+  return {prompt, destroy}
+}
+
+test('on-device planning uses the focus duration, strips list markers and returns one next task', async t => {
+  const {prompt, destroy} = nanoSession(t, async () => '1. Draft\n\n- Proofread\n')
   const result = await suggest('Write')
   assert.equal(result.source, 'Gemini Nano')
   assert.deepEqual(result.steps, ['Draft', 'Proofread'])
-  assert.match(prompts[0], /25 minutes/)
+  assert.match(prompt.mock.calls[0].arguments[0], /25 minutes/)
   assert.deepEqual((await suggest(['Research', 'Outline'])).steps, ['Draft'])
-  assert.match(prompts[1], /Research.*Outline/)
-  assert.equal(destroyed, 2)
+  assert.match(prompt.mock.calls[1].arguments[0], /Research.*Outline/)
+  assert.equal(destroy.mock.callCount(), 2)
 })
 
 test('an unavailable or failed model returns no suggestions and releases its session', async t => {
   assertNoSuggestions(await suggest('Study'))
-  let destroyed = false
-  globalThis.LanguageModel = {
-    availability: async () => 'available',
-    create: async () => ({
-      prompt: async () => { throw new Error('Context overflow') },
-      destroy: () => { destroyed = true },
-    }),
-  }
-  t.after(() => { delete globalThis.LanguageModel })
+  const {destroy} = nanoSession(t, async () => { throw new Error('Context overflow') })
   assertNoSuggestions(await suggest(['Draft', 'Proofread']))
-  assert.equal(destroyed, true)
+  assert.equal(destroy.mock.callCount(), 1)
 })
 
 test('a remote failure never creates a Nano session, even if already downloaded', async t => {

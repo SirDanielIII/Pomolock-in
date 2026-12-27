@@ -1,17 +1,18 @@
 import {useRef, useState} from 'react'
 import {Check, Plus, ShieldCheck} from 'lucide-react'
-import {allowedPresets, defaultRules, defaultSites, resolveRules, setPreset, sitePresets, splitDomains} from './rules'
-import {useLocalValue} from '../shared/useLocalValue'
+import {defaultRules, resolveRules, setPreset, splitDomains} from './rules'
+import {allowedPresets, defaultSites, sitePresets} from './presets'
+import {useLocalValue} from '../shared/storage'
 import './sites.css'
 
 function Presets({groups, sites, onChange}: {
   groups: typeof sitePresets
-  sites: string[]
+  sites: Set<string>
   onChange: (list:string) => void
 }) {
   return <div className="guard-presets">
     {groups.map(({name, domains}) => {
-      const selected = domains.every(domain => sites.includes(domain))
+      const selected = domains.every(domain => sites.has(domain))
       const Icon = selected ? Check : Plus
       return <button type="button" key={name} aria-pressed={selected}
         title={`${selected ? 'Remove' : 'Add'} ${name} sites`}
@@ -29,13 +30,10 @@ export default function SiteGuard() {
   const editor = useRef<HTMLDetailsElement>(null)
   const rules = pending ?? saved
   const {blocked, allowed, checkGoals} = rules
-  const sites = splitDomains(blocked)
-  const selectedCount = defaultSites.filter(domain => sites.includes(domain)).length
-  const needsSetup = !sites.length && !checkGoals
-
-  function setAllDefaults(include: boolean) {
-    void save({blocked:setPreset(sites, defaultSites, include)})
-  }
+  const sites = new Set(splitDomains(blocked))
+  const selectedCount = defaultSites.filter(domain => sites.has(domain)).length
+  const needsSetup = !sites.size && !checkGoals
+  const setAllDefaults = (include: boolean) => save({blocked:setPreset(sites, defaultSites, include)})
 
   async function save(change: Partial<typeof rules>) {
     const next = {...rules, ...change}
@@ -82,7 +80,7 @@ export default function SiteGuard() {
           <textarea name="allowed" rows={5} value={allowed} spellCheck={false} placeholder="work.example.com"
             aria-describedby="site-help" onChange={e => save({allowed:e.target.value})}/>
         </label>
-        <Presets groups={allowedPresets} sites={splitDomains(allowed)} onChange={allowed => save({allowed})}/>
+        <Presets groups={allowedPresets} sites={new Set(splitDomains(allowed))} onChange={allowed => save({allowed})}/>
         <small id="site-help">Separate domains with commas or line breaks. Subdomains match too. Allowed sites take priority. Changes save automatically.</small>
         <label className="guard-goals">
           <input type="checkbox" name="checkGoals" checked={checkGoals}

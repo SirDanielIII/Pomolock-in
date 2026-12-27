@@ -1,5 +1,5 @@
 import {useLayoutEffect} from 'react'
-import {useLocalValue} from './useLocalValue'
+import {useLocalValue} from './storage'
 import '@fontsource-variable/dm-sans'
 import './base.css'
 

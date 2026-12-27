@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {launchExtension} from './extension.mjs'
+import {launchExtension} from './fixtures/extension.mjs'
 
 test('hour digits stay centered without moving the round label in either view', async t => {
   const {open} = await launchExtension(t)

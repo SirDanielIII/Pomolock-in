@@ -2,7 +2,7 @@ export type Goal = { id: string; text: string; completed: boolean }
 export const EMPTY_GOALS: Goal[] = []
 export const MAX_GOAL_LENGTH = 300
 
-type GoalAction =
+export type GoalAction =
   | { type: 'add'; text: string }
   | { type: 'edit'; id: string; text: string }
   | { type: 'delete' | 'toggle'; id: string }
@@ -39,6 +39,7 @@ export function updateGoals(goals: Goal[], action: GoalAction): Goal[] {
 export function saveGoal(action: GoalAction) {
   return navigator.locks.request('pomolock-goals', async () => {
     const { goals = [] } = await chrome.storage.local.get<{ goals?: Goal[] }>('goals')
-    await chrome.storage.local.set({ goals: updateGoals(goals, action) })
+    const next = updateGoals(goals, action)
+    if (next !== goals) await chrome.storage.local.set({ goals: next })
   })
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {launchExtension, waitForExtension} from './extension.mjs'
+import {launchExtension, waitForExtension} from './fixtures/extension.mjs'
 
 const baseUrl = 'https://planner.example.test/team/v1'
 const endpoint = {baseUrl, model:'test', protocol:'chat/completions', requiresKey:true}

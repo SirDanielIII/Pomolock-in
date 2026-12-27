@@ -2,18 +2,21 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createGuideCues} from '../../src/camera/guideCues.ts'
 
-test('guide speaks only through a local English voice and cancels overlapping prompts', t => {
-  const voices = [{lang:'en-US', localService:false}, {lang:'fr-CA', localService:true}]
+function speechOutput(t, voices) {
   const spoken = []
   const cancel = t.mock.fn()
   globalThis.speechSynthesis = {getVoices:() => voices, speak:prompt => spoken.push(prompt), cancel}
-  globalThis.SpeechSynthesisUtterance = class {
-    constructor(text) { this.text = text }
-  }
+  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
   t.after(() => {
     delete globalThis.speechSynthesis
     delete globalThis.SpeechSynthesisUtterance
   })
+  return {spoken, cancel}
+}
+
+test('guide speaks only through a local English voice and cancels overlapping prompts', t => {
+  const voices = [{lang:'en-US', localService:false}, {lang:'fr-CA', localService:true}]
+  const {spoken, cancel} = speechOutput(t, voices)
   const cues = createGuideCues()
   cues.say('Eyes ahead')
   assert.equal(spoken.length, 0)
@@ -65,25 +68,16 @@ test('the return beep resumes suspended audio and plays two distinct pulses with
 
 test('voice follows the beep without talking over it, even when previewed before calibration', async t => {
   const {context, tone} = audioOutput(t)
-  const spoken = []
-  globalThis.speechSynthesis = {
-    getVoices:() => [{lang:'en-US', localService:true}],
-    speak:prompt => spoken.push(prompt.text), cancel() {},
-  }
-  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
-  t.after(() => {
-    delete globalThis.speechSynthesis
-    delete globalThis.SpeechSynthesisUtterance
-  })
+  const {spoken} = speechOutput(t, [{lang:'en-US', localService:true}])
   const cues = createGuideCues()
   assert.equal(await cues.beep('Eyes back to center'), true)
   assert.deepEqual(spoken, [])
   tone.onended()
-  assert.deepEqual(spoken, ['Eyes back to center'])
+  assert.deepEqual(spoken.map(p => p.text), ['Eyes back to center'])
   context.state = 'suspended'
   context.resume = async () => { throw new Error('Audio blocked') }
   assert.equal(await cues.beep('Eyes open'), false)
-  assert.deepEqual(spoken, ['Eyes back to center', 'Eyes open'])
+  assert.deepEqual(spoken.map(p => p.text), ['Eyes back to center', 'Eyes open'])
   cues.close()
 })
 

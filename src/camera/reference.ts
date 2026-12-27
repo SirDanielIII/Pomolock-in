@@ -1,6 +1,6 @@
 import type {FaceLandmarkerResult} from '@mediapipe/tasks-vision'
 import {isDistinctMonitor} from './monitors.ts'
-import {isSideTarget, medianPose, readPose, tooFarForEyes, type EdgeTarget, type Pose, type Reference} from './pose.ts'
+import {headSteady, isSideTarget, medianPose, readPose, tooFarForEyes, type EdgeTarget, type Pose, type Reference} from './pose.ts'
 import {verticalChange, verticalRange} from './vertical.ts'
 import {sideFor, validSide} from './edges.ts'
 
@@ -37,9 +37,7 @@ function validate(target: Target, pose: Pose, base: Reference, closed?: Pose) {
     if (pose.closed > .65) return 'Eyes open. Try again.'
     return
   }
-  if (Math.abs(pose.yaw - base.yaw) > 12 || Math.abs(pose.pitch - base.pitch) > 12) {
-    return 'Keep your head facing the main screen and try again.'
-  }
+  if (!headSteady(pose, base)) return 'Keep your head facing the main screen and try again.'
   if (target === 'closed') {
     const change = eyeDistance(pose, base, base)
     if (!Number.isFinite(change) || change < .15) return 'No clear eye movement. Try again in better light.'

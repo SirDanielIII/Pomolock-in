@@ -2,38 +2,29 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readCalibration} from '../../src/camera/calibration.ts'
 import {readPose, screenPoints} from '../../src/camera/pose.ts'
-import {createSample} from '../../src/camera/reference.ts'
 import {createTracker} from '../../src/camera/tracking.ts'
+import {captureSample, face, setIris} from './camera-fixtures.mjs'
 
 // Signed screen coordinates. Each edge is one unit from center, and two
 // units represents a look past it. The two eyes shift differently on diagonals.
 function camera(pitch) {
   return (x, y, {yaw = 0, closed = false, irisX = x, downNoise = 0} = {}) => {
-    const a = pitch * Math.PI / 180, b = yaw * Math.PI / 180
-    const {sin, cos} = Math
-    const data = [
-      cos(b), 0, -sin(b), 0, sin(a)*sin(b), cos(a), sin(a)*cos(b), 0,
-      cos(a)*sin(b), -sin(a), cos(a)*cos(b), 0, 0, 0, -30, 1,
-    ]
-    const points = [{}, {x:.5, y:.5}]
-    const categories = []
-    const horizontal = x < 0 ? .52 : .62
-    for (const [side, iris, start, end, direction] of [['Left',473,362,263,-1], ['Right',468,33,133,1]]) {
+    const frame = face({
+      pitch, yaw, blink:closed ? .94 : .1,
+      up:.14 + Math.max(0, -y) * .09,
+      down:.07 + Math.max(0, y) * .13 + downNoise,
+      left:Math.min(.9, Math.max(0, -x) * .52),
+      right:Math.min(.9, Math.max(0, x) * .62),
+    })
+    const points = frame.faceLandmarks[0]
+    for (const [iris, start, end, direction] of [[473,362,263,-1], [468,33,133,1]]) {
       const cx = .5 - direction * .07
       const offset = -.17 + pitch * .002 + y * .06 + x * direction * .022 + downNoise * .4
       points[start] = {x:cx - .04, y:.5}
       points[end] = {x:cx + .04, y:.5}
-      points[iris] = {x:cx - irisX * .012, y:.5 + offset * .03}
-      points[iris + 2] = {y:points[iris].y - .015}
-      points[iris + 4] = {y:points[iris].y + .015}
-      const scores = {
-        eyeBlink:closed ? .94 : .1, eyeLookUp:.14 + Math.max(0, -y) * .09,
-        eyeLookDown:.07 + Math.max(0, y) * .13 + downNoise,
-        [x * direction > 0 ? 'eyeLookOut' : 'eyeLookIn']:Math.min(.9, Math.abs(x) * horizontal),
-      }
-      for (const [name, score] of Object.entries(scores)) categories.push({categoryName:name + side, score})
+      setIris(points, iris, cx - irisX * .012, .5 + offset * .03, .015)
     }
-    return {faceLandmarks:[points], facialTransformationMatrixes:[{data}], faceBlendshapes:[{categories}]}
+    return frame
   }
 }
 
@@ -42,17 +33,11 @@ const targets = {
   middleLeft:[-1,0], middleRight:[1,0], bottomLeft:[-1,1], bottomRight:[1,1],
 }
 
-function capture(target, baseline, frame) {
-  const collect = createSample(target, baseline)
-  for (let ms = 0; ms < 4000; ms += 200) collect(frame, ms)
-  return collect(frame, 4000)
-}
-
 function profile(frame) {
   const eyes = {closed:readPose(frame(0, 0, {closed:true})), down:readPose(frame(0, 2))}
   const baseline = {...readPose(frame(0, 0)), eyes}
   for (const [target, coords] of Object.entries(targets)) {
-    const {sample, message} = capture(target, baseline, frame(...coords))
+    const {sample, message} = captureSample(target, baseline, frame(...coords))
     assert.ok(sample, target + ' — ' + message)
     eyes[target] = sample
   }
@@ -76,7 +61,7 @@ test('edge samples reject reversed sides, head turns and a missing iris during c
     const incomplete = frame(x, y)
     incomplete.faceLandmarks[0][473] = undefined
     for (const bad of [frame(-x, y), frame(x, y, {yaw:30}), incomplete]) {
-      assert.equal(capture(target, baseline, bad).sample, undefined)
+      assert.equal(captureSample(target, baseline, bad).sample, undefined)
       assert.equal(restore({...baseline, eyes:{...baseline.eyes, [target]:readPose(bad)}}), undefined)
     }
   }
@@ -132,7 +117,7 @@ test('the sideways boundary follows the measured slope between the middle and co
   for (const x of [-1, 1]) {
     const baseline = profile(frame)
     const key = x < 0 ? 'bottomLeft' : 'bottomRight'
-    baseline.eyes[key] = capture(key, baseline, frame(x * 1.25, 1)).sample
+    baseline.eyes[key] = captureSample(key, baseline, frame(x * 1.25, 1)).sample
     const saved = restore(baseline)
     assert.ok(saved?.eyes[key])
     const half = x * 1.125
@@ -147,7 +132,7 @@ test('a lower corner can sit below bottom center without excusing a look past it
   for (const x of [-1, 1]) {
     const baseline = profile(frame)
     const key = x < 0 ? 'bottomLeft' : 'bottomRight'
-    baseline.eyes[key] = capture(key, baseline, frame(x, 1.75)).sample
+    baseline.eyes[key] = captureSample(key, baseline, frame(x, 1.75)).sample
     const saved = restore(baseline)
     assert.ok(saved?.eyes[key])
     for (const mode of ['balanced','strict']) {

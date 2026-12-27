@@ -1,7 +1,7 @@
-import {useEffect, useRef, useState} from 'react'
-import {ExternalLink} from 'lucide-react'
+import {useEffect, useEffectEvent, useState} from 'react'
+import {Check, ExternalLink, LoaderCircle, X} from 'lucide-react'
 import {askNano, nanoAvailability, type NanoState} from './nano'
-import NanoDetails from './NanoDetails'
+import {usePlanningRequest} from './usePlanning'
 import {samplePrompt, validateSample} from './tasks'
 
 type Props = {
@@ -10,29 +10,52 @@ type Props = {
   save: () => void
 }
 
-type Check = {
+type NanoCheck = {
   state: NanoState
   progress?: string
   error?: string
   passed?: boolean
 }
 
+const status = {
+  available: 'Nano is downloaded.',
+  downloadable: 'Nano needs a download first.',
+  downloading: 'Chrome is downloading Nano…',
+  unavailable: 'Nano isn’t available in this browser.',
+}
+
+export function NanoDetails({state, progress, passed, error}: Partial<NanoCheck>) {
+  const loading = !state || state === 'downloading' || (state !== 'available' && progress)
+  const Icon = loading ? LoaderCircle : state === 'available' ? Check : X
+  return <>
+    <ul className="ai-notes" aria-live="polite">
+      <li>
+        <Icon aria-hidden/>
+        {!state ? 'Checking for Nano…' : loading && progress ? progress : status[state]}
+      </li>
+      {state === 'available' && progress && <li><LoaderCircle aria-hidden/>Trying a sample goal…</li>}
+      {passed && <li><Check aria-hidden/>Ready to plan.</li>}
+      {error && <li><X aria-hidden/><span role="alert">{error}</span></li>}
+    </ul>
+    {state !== 'unavailable' && <ul className="ai-notes">
+      <li>Runs on your device. Your goals stay here.</li>
+      <li>No API key needed.</li>
+    </ul>}
+  </>
+}
+
 export default function NanoSettings({active, pending, save}: Props) {
-  const [check, setCheck] = useState<Check>()
-  const request = useRef<AbortController | null>(null)
+  const [check, setCheck] = useState<NanoCheck>()
+  const request = usePlanningRequest()
 
   function checkNano(runTest: boolean, allowDownload = false) {
-    request.current?.abort()
-    const controller = new AbortController()
-    request.current = controller
-    const {signal} = controller
+    const signal = request.start()
     void nanoAvailability().then(async state => {
       if (signal.aborted) return
       if (!runTest || state === 'unavailable' || (state !== 'available' && !allowDownload)) {
         setCheck({state})
         return
       }
-
       function report(progress: string) {
         if (!signal.aborted) setCheck({state, progress})
       }
@@ -49,11 +72,9 @@ export default function NanoSettings({active, pending, save}: Props) {
     })
   }
 
-  useEffect(() => {
-    // Merely opening settings for the active provider should not start a session.
-    checkNano(!active)
-    return () => request.current?.abort()
-  }, [active])
+  // Merely opening settings for the active provider should not start a session.
+  const checkSelection = useEffectEvent(checkNano)
+  useEffect(() => checkSelection(!active), [active])
 
   const ready = check?.passed || (active && check?.state === 'available' && !check.error)
   return <>

@@ -1,16 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {launchExtension} from './extension.mjs'
+import {openCamera} from './fixtures/camera.mjs'
 
 test('webcam delays persist across modes and reloads, alert once for a missing face and reset independently', {timeout:40_000}, async t => {
   // Chromium's synthetic video contains no face. Run the bundled detector on it.
-  const {context, open} = await launchExtension(t, {
-    args:['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
-    timeout:15_000,
-  })
-  const page = await open('workspace.html')
-  await page.evaluate(() => chrome.storage.local.set({muted:true}))
-  const button = name => page.getByRole('button', {name, exact:true})
+  const {context, page, button} = await openCamera(t)
   const tracking = button('Webcam tracking')
   const timer = () => page.evaluate(async () => (await chrome.storage.local.get('timer')).timer)
   const webcam = page.locator('#webcam')

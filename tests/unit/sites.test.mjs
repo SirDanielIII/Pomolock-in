@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {allowedPresets, checkSite, defaultRules, defaultSites, resolveRules, setPreset, sitePresets, splitDomains} from '../../src/sites/rules.ts'
+import {checkSite, defaultRules, resolveRules, setPreset, splitDomains} from '../../src/sites/rules.ts'
+import {allowedPresets, defaultSites, sitePresets} from '../../src/sites/presets.ts'
 
 const suiteDomains = allowedPresets.flatMap(group => group.domains)
 

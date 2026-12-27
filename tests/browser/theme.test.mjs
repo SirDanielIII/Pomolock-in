@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {launchExtension} from './extension.mjs'
+import {launchExtension} from './fixtures/extension.mjs'
 
 test('dark by default, with a shared theme across the popup, workspace and settings', async t => {
   const {open} = await launchExtension(t, {colorScheme:'light', timeout:10_000})

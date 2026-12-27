@@ -1,6 +1,6 @@
 import {useEffect, useEffectEvent, useRef, useState, type RefObject} from 'react'
 import {AudioLines, CircleCheck, RotateCcw, ScanFace, ShieldCheck, X} from 'lucide-react'
-import {useLocalValue} from '../shared/useLocalValue'
+import {useLocalValue} from '../shared/storage'
 import {watchFace} from './capture'
 import {createGuide, type GuideView} from './guide'
 import {createGuideCues} from './guideCues'
@@ -52,13 +52,17 @@ export default function GuidedSetup({source, options, onApply, onCancel, onError
   useEffect(() => {
     const input = source.current
     if (!running || !run || !input) return
-    let previous = ''
+    let previous = '', lastStatus = ''
     return watchFace(input, {
       onError,
       onFrame(frame, now) {
         const next = run.read(frame, now)
         const title = next.kind === 'running' ? next.title
           : next.kind === 'retry' ? 'Retry this step' : 'Calibration complete'
+        if (next.kind === 'running') {
+          if (title === previous && next.status === lastStatus) return
+          lastStatus = next.status
+        }
         if (title !== previous) {
           if (next.kind !== 'running' || next.phase === 'Return') {
             const cue = previous.startsWith('Eyes') && next.kind !== 'running' ? 'Eyes back to center. ' + title : title

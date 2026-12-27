@@ -1,19 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {launchExtension} from './extension.mjs'
-import {usePortrait} from './portrait.mjs'
-import {calibrateMainScreen} from './calibrate.mjs'
+import {usePortrait} from './fixtures/portrait.mjs'
+import {openCamera, calibrateMainScreen} from './fixtures/camera.mjs'
 
 async function preview(t) {
-  const {context, open, errors} = await launchExtension(t, {
-    args:['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio'],
-    timeout:15_000,
-  })
-  await context.route(/^https?:\/\//, route => {
-    errors.push('Unexpected external request during camera setup')
-    return route.abort()
-  })
-  const page = await open('workspace.html')
+  const {page, button, video} = await openCamera(t, {sound:true})
   await usePortrait(page, true)
   await page.evaluate(() => {
     if (window.speechSynthesis) window.speechSynthesis.getVoices = () => []
@@ -24,9 +15,7 @@ async function preview(t) {
       return camera(options)
     }
   })
-  const button = name => page.getByRole('button', {name, exact:true})
   const dialog = page.getByRole('dialog', {name:'Webcam calibration'})
-  const video = page.locator('.camera-preview video')
   await button('Start preview').click()
   await page.getByText('Facing screen', {exact:true}).waitFor()
   const track = await video.evaluateHandle(element => element.srcObject.getVideoTracks()[0])

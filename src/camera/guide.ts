@@ -1,8 +1,8 @@
 import type {FaceLandmarkerResult} from '@mediapipe/tasks-vision'
 import {matchesMonitor} from './monitors.ts'
-import {createCalibration, isSideTarget, readPose, sideTargets, type EdgeTarget, type Pose, type Reference} from './pose.ts'
+import {createCalibration, headSteady, isSideTarget, readPose, sideTargets, type EdgeTarget, type Pose, type Reference} from './pose.ts'
 import {createSample, instructions, type Target} from './reference.ts'
-import {createTracker, type Observation, type TrackingOptions} from './tracking.ts'
+import {createPoseTracker, type Observation, type TrackingOptions} from './tracking.ts'
 
 type Step = {
   title: string
@@ -18,19 +18,21 @@ function isEdge(action: Step['action']): action is EdgeTarget {
 }
 
 function stepsFor(options: TrackingOptions, screenCount: number) {
+  const relaxed = options.sensitivity === 'relaxed'
+  const closedHint = 'Eyes gently closed for four seconds. Keep your head still.'
+  const upHint = 'Eyes about a hand’s width above the screen. Keep your chin level.'
   const steps: Step[] = [{
-    action:'main', title:'Face your main screen', hint:options.sensitivity === 'relaxed'
+    action:'main', title:'Face your main screen', hint:relaxed
       ? 'Eyes on the center of the screen. Sit as you normally work.'
       : 'Eyes on the green dot in the center. Sit as you normally work.',
   }]
-  const screens = options.sensitivity === 'relaxed'
-    ? Array.from({length:screenCount - 1}, (_, i) => i + 2) : []
-  if (options.sensitivity !== 'relaxed') {
+  const screens = relaxed ? Array.from({length:screenCount - 1}, (_, i) => i + 2) : []
+  if (!relaxed) {
     steps.push(
-      {action:'closed', title:instructions.closed, hint:'Eyes gently closed for four seconds. Keep your head still.'},
+      {action:'closed', title:instructions.closed, hint:closedHint},
       {action:'down', title:'Eyes down to the keyboard', hint:'Eyes open and aimed at your keyboard. Keep your head still.'},
       {action:'top', title:instructions.top, hint:'Eyes on the green dot at the top of the window. Keep your head still.'},
-      {action:'up', title:instructions.up, hint:'Eyes about a hand’s width above the screen. Keep your chin level.'},
+      {action:'up', title:instructions.up, hint:upHint},
       {action:'bottom', title:instructions.bottom, hint:'Eyes on the green dot at the bottom of the window. Keep your head still.'},
     )
     for (const action of sideTargets) steps.push({
@@ -47,10 +49,10 @@ function stepsFor(options: TrackingOptions, screenCount: number) {
     action:'check', title:'Face the main screen again', hint:'Eyes on the center of your main screen. Blink normally.',
     expected:'Facing screen', screen:1,
   })
-  if (options.sensitivity !== 'relaxed') {
-    check('Eyes closed again', 'Eyes gently closed for four seconds. Keep your head still.', 'Eyes closed', 'eyes')
+  if (!relaxed) {
+    check('Eyes closed again', closedHint, 'Eyes closed', 'eyes')
     check('Eyes down again', 'Eyes on your keyboard. Keep your head still.', options.handwritten ? 'Taking notes' : 'Looking down', 'eyes')
-    check('Eyes up', 'Eyes about a hand’s width above the screen. Keep your chin level.', 'Looking up', 'eyes')
+    check('Eyes up', upHint, 'Looking up', 'eyes')
     for (const side of ['left','right'] as const) {
       check('Eyes ' + side, 'Eyes past the ' + side + ' edge of the screen. Keep your head still.', 'Looking sideways', side)
     }
@@ -66,15 +68,14 @@ function stepsFor(options: TrackingOptions, screenCount: number) {
 
 // The tracker groups all allowed screens together, and reports the same
 // sideways status for a turned head and a glance. Check the requested movement too.
-function checkMotion(step: Step, frame: FaceLandmarkerResult, reference: Reference) {
+function checkMotion(step: Step, pose: Pose | undefined, reference: Reference) {
   if (!step.screen && !step.motion) return 'match'
-  const pose = readPose(frame)
   if (!pose) return 'missing'
   if (step.screen) {
     const screen = step.screen === 1 ? reference : reference.monitors?.[step.screen - 2]
     return screen && matchesMonitor(pose, screen) ? 'match' : 'miss'
   }
-  const still = Math.abs(pose.yaw - reference.yaw) <= 12 && Math.abs(pose.pitch - reference.pitch) <= 12
+  const still = headSteady(pose, reference)
   if (step.motion === 'head') return still ? 'miss' : 'match'
   if (!still) return 'moved'
   if (step.motion === 'left' && pose.left <= pose.right) return 'miss'
@@ -82,7 +83,7 @@ function checkMotion(step: Step, frame: FaceLandmarkerResult, reference: Referen
   return 'match'
 }
 
-export type GuideScore = {title:string; matched:number; total:number; advice?:string}
+type GuideScore = {title:string; matched:number; total:number; advice?:string}
 export type GuideView =
   | {kind:'running'; step:number; total:number; phase:'Calibrate'|'Check'|'Return'; title:string; hint:string; status:string; dot?:'center'|EdgeTarget}
   | {kind:'retry'; title:string; message:string; canSkip:boolean}
@@ -94,11 +95,11 @@ export function createGuide(options: TrackingOptions, screenCount: number) {
   const steps = stepsFor(options, screenCount)
   const scores: GuideScore[] = []
   let index = 0
-  let main = createCalibration()
+  let main: ReturnType<typeof createCalibration> | undefined
   let reference: Reference | undefined
   let closed: Pose | undefined
   let collect: ReturnType<typeof createSample> | undefined
-  let track = createTracker()
+  let track: ReturnType<typeof createPoseTracker> | undefined
   let started: number | undefined
   let returning = false
   let matched = 0, total = 0, missing = 0, moved = 0
@@ -111,9 +112,7 @@ export function createGuide(options: TrackingOptions, screenCount: number) {
   }
 
   function reset() {
-    main = createCalibration()
-    collect = undefined
-    track = createTracker()
+    main = collect = track = undefined
     started = undefined
     matched = total = missing = moved = 0
   }
@@ -158,6 +157,7 @@ export function createGuide(options: TrackingOptions, screenCount: number) {
     const retry = (message: string): GuideView => ({kind:'retry', title:step.title, message, canSkip:isSideTarget(step.action)})
 
     if (step.action === 'main') {
+      main ??= createCalibration()
       const result = main(frame, now)
       if (!result.baseline && elapsed > 16_000) return retry('Center your face in good light. Adjust the camera angle and hold still for three seconds.')
       if (!result.baseline) return running(result.message)
@@ -176,11 +176,13 @@ export function createGuide(options: TrackingOptions, screenCount: number) {
       }
       if (step.action === 'monitor') reference.monitors = [...reference.monitors ?? [], result.sample]
     } else {
-      const sample = track(frame, now, {...options, baseline:reference})
+      track ??= createPoseTracker()
+      const pose = readPose(frame)
+      const sample = track(pose, now, {...options, baseline:reference})
       // Give the user time to move and the tracker time to settle.
       if (elapsed >= 2000) {
         total++
-        const motion = checkMotion(step, frame, reference)
+        const motion = checkMotion(step, pose, reference)
         if (motion === 'missing') missing++
         if (motion === 'moved') moved++
         if (sample.status === step.expected && motion === 'match') matched++

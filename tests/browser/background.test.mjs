@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {setTimeout as wait} from 'node:timers/promises'
-import {launchExtension} from './extension.mjs'
+import {launchExtension} from './fixtures/extension.mjs'
 
 test('real one-minute alarm advances focus and final break with no extension UI open', {timeout:160000}, async t => {
   const {open} = await launchExtension(t, {timeout:30_000})

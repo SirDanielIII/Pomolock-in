@@ -1,29 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {calibrateMainScreen, startCalibration} from './calibrate.mjs'
-import {launchExtension, waitForExtension} from './extension.mjs'
-import {usePortrait} from './portrait.mjs'
+import {openCamera, calibrateMainScreen, startCalibration} from './fixtures/camera.mjs'
+import {waitForExtension} from './fixtures/extension.mjs'
+import {usePortrait} from './fixtures/portrait.mjs'
 
-async function openWorkspace(t, cameraFlag, setupDevices) {
-  const {context, open, errors} = await launchExtension(t, {
-    args:['--use-fake-device-for-media-stream', cameraFlag],
-    timeout:15_000,
-  })
-  // Fail even on a failed upload or preflight. Never send test data outside the browser.
-  await context.route(/^https?:\/\//, route => {
-    errors.push('Unexpected external request ' + route.request().url())
-    return route.abort()
-  })
-  const page = await open('workspace.html', async page => {
-    page.on('response', response => {
-      if (/^https?:/.test(response.url())) errors.push('Unexpected external response ' + response.url())
-    })
-    if (setupDevices) await page.addInitScript(setupDevices)
-  })
-  await page.evaluate(() => chrome.storage.local.set({muted: true}))
-  const toggle = page.getByRole('switch', {name: 'Camera tracking'})
-  const button = name => page.getByRole('button', {name, exact: true})
-  const video = page.locator('video')
+async function openWorkspace(t, options) {
+  const camera = await openCamera(t, options)
+  const {page} = camera
   const noFace = page.locator('.camera-status').getByText('No face detected', {exact:true})
   async function setMissingDelay(seconds) {
     const webcam = page.locator('#webcam')
@@ -32,7 +15,7 @@ async function openWorkspace(t, cameraFlag, setupDevices) {
     await input.fill(String(seconds))
     await input.blur()
   }
-  return {context, page, toggle, button, video, noFace, setMissingDelay}
+  return {...camera, noFace, setMissingDelay}
 }
 
 // Use Chromium's fake feed for both inputs while simulating hotplug and camera labels.
@@ -56,7 +39,7 @@ function simulateCameras() {
 }
 
 test('webcam preview is opt-in, lists video inputs and releases each camera on switch, stop or focus', async t => {
-  const {page, button, toggle, video, noFace} = await openWorkspace(t, '--use-fake-ui-for-media-stream', simulateCameras)
+  const {page, button, toggle, video, noFace} = await openWorkspace(t, {setupDevices:simulateCameras})
   const shortcut = button('Webcam tracking')
   async function checkShortcut(status) {
     const off = status === 'Webcam off'
@@ -150,7 +133,7 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
 })
 
 test('canceling calibration restores live preview without arming tracking or sending Strict reminders', async t => {
-  const {context, page, button, toggle, noFace, setMissingDelay} = await openWorkspace(t, '--use-fake-ui-for-media-stream')
+  const {context, page, button, toggle, noFace, setMissingDelay} = await openWorkspace(t)
   const detector = page.locator('iframe[src$="detector.html"]')
   await button('Strict').click()
   await setMissingDelay(2)
@@ -174,7 +157,7 @@ test('canceling calibration restores live preview without arming tracking or sen
 })
 
 test('calibration stays with the camera while sensitivity and notes preferences survive reload', async t => {
-  const {page, button, toggle, video} = await openWorkspace(t, '--use-fake-ui-for-media-stream', simulateCameras)
+  const {page, button, toggle, video} = await openWorkspace(t, {setupDevices:simulateCameras})
   const sensitivity = page.getByRole('group', {name:'Sensitivity'})
   const selected = name => sensitivity.getByRole('button', {name, pressed:true}).waitFor()
   const notes = page.getByRole('checkbox', {name:'Handwritten notes'})
@@ -262,7 +245,7 @@ test('calibration stays with the camera while sensitivity and notes preferences 
 
 test('camera runs bundled MediaPipe on simulated video, reminds in another tab and releases capture',
   {timeout: 90_000}, async t => {
-    const {context, page, toggle, button, video, noFace, setMissingDelay} = await openWorkspace(t, '--use-fake-ui-for-media-stream')
+    const {context, page, toggle, button, video, noFace, setMissingDelay} = await openWorkspace(t)
     const track = () => video.evaluateHandle(v => v.srcObject.getVideoTracks()[0])
     async function checkStopped(handle) {
       await video.waitFor({state: 'detached'})
@@ -315,7 +298,7 @@ test('camera runs bundled MediaPipe on simulated video, reminds in another tab a
   })
 
 test('Chrome denying camera access leaves the timer running and the switch off', async t => {
-  const {page, toggle, button, video} = await openWorkspace(t, '--deny-permission-prompts')
+  const {page, toggle, button, video} = await openWorkspace(t, {denied:true})
   await button('Start focus').click()
   const shortcut = button('Webcam tracking')
   await shortcut.click()

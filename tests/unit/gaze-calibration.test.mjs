@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readCalibration} from '../../src/camera/calibration.ts'
 import {readPose} from '../../src/camera/pose.ts'
-import {createSample} from '../../src/camera/reference.ts'
 import {onScreenEdge} from '../../src/camera/edges.ts'
 import {tunedVertical} from '../../src/camera/vertical.ts'
+import {captureSample, face} from './camera-fixtures.mjs'
 
 const center = {
   x:.5, y:.5, pitch:0, yaw:0, up:.15, down:.08, left:0, right:0, closed:.24,
@@ -112,33 +112,17 @@ test('each top corner only protects a matching diagonal on its own side', () => 
 
 // A second fixture models frames with blendshape scores but no iris landmarks.
 function frame({up, down, closed, pitch}, span = .2) {
-  const points = []
-  points[1] = {x:.5, y:.5}
+  const result = face({pitch, up, down, blink:closed})
+  const points = result.faceLandmarks[0]
   points[33] = {x:.4}
   points[263] = {x:.4 + span}
-  const categories = []
-  for (const side of ['Left', 'Right']) {
-    for (const [name, score] of Object.entries({eyeLookUp:up, eyeLookDown:down, eyeBlink:closed})) {
-      categories.push({categoryName:name + side, score})
-    }
-  }
-  const angle = pitch * Math.PI / 180
-  const data = [1,0,0,0,0,1,0,0,0,-Math.sin(angle),Math.cos(angle),0,0,0,0,1]
-  return {faceLandmarks:[points], facialTransformationMatrixes:[{data}], faceBlendshapes:[{categories}]}
+  return result
 }
 
 test('four-second eye prompts collect distinct readings, explain poor samples and support score-only cameras', () => {
   const base = readPose(frame(center))
   function collect(target, pose, span) {
-    const sample = createSample(target, base, readPose(frame(closed)))
-    for (let ms = 0; ms < 4000; ms += 200) {
-      const result = sample(frame(ms < 1600 ? center : pose, span), ms)
-      assert.match(result.message, /^Eyes /)
-      assert.equal(result.done, undefined)
-    }
-    const result = sample(frame(pose, span), 4000)
-    assert.ok(result.done)
-    return result
+    return captureSample(target, base, frame(pose, span), {closed:readPose(frame(closed)), before:frame(center, span)})
   }
   base.eyes = {closed:collect('closed', closed).sample, down:collect('down', down).sample}
   assert.ok(base.eyes.closed && base.eyes.down)

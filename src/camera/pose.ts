@@ -37,6 +37,16 @@ export function screenPoints(reference: Reference) {
   return 1 + edgeTargets.filter(key => reference.eyes?.[key]).length
 }
 
+// Live measurements and saved profiles must agree on acceptable head positions.
+export function outsideCenter(pose: Pose) {
+  return Math.abs(pose.x - .5) > .25 || Math.abs(pose.y - .5) > .25 ||
+    Math.abs(pose.yaw) > 22 || Math.abs(pose.pitch) > 25
+}
+
+export function headSteady(pose: Pose, base: Pose) {
+  return Math.abs(pose.pitch - base.pitch) <= 12 && Math.abs(pose.yaw - base.yaw) <= 12
+}
+
 // At the requested 640 px camera width, less than 8% of the frame gives
 // roughly 50 px across both eyes. Only check front-facing calibration frames.
 export function tooFarForEyes(frame: FaceLandmarkerResult) {
@@ -44,6 +54,9 @@ export function tooFarForEyes(frame: FaceLandmarkerResult) {
   const span = points?.[263]?.x - points?.[33]?.x
   return span > 0 && span < .08
 }
+
+const leftLids = [[385,380], [386,374], [387,373]]
+const rightLids = [[158,153], [159,145], [160,144]]
 
 // Measure the gap perpendicular to the line between the corners. Comparing
 // each eye to its own neutral opening avoids a fixed eyelid-size threshold.
@@ -84,10 +97,15 @@ export function readPose(result: FaceLandmarkerResult): Pose | undefined {
   // The third column of MediaPipe's transform is the forward axis of the face.
   // Camera coordinates have positive Y up. A downward tilt gives positive pitch.
   const degrees = 180 / Math.PI
-  const scores = new Map(result.faceBlendshapes[0]?.categories.map(c => [c.categoryName, c.score]))
+  // Keep only eye scores. Avoid allocating a [name, score] tuple for every
+  // facial expression on every camera frame.
+  const scores: Record<string, number> = {}
+  for (const {categoryName, score} of result.faceBlendshapes[0]?.categories ?? []) {
+    if (categoryName.startsWith('eye')) scores[categoryName] = score
+  }
   // Both eyes must agree. Looking to one side turns one eye in and the other out.
   const pair = (left: string, right = left) =>
-    Math.min(scores.get(left + 'Left') ?? 0, scores.get(right + 'Right') ?? 0)
+    Math.min(scores[left + 'Left'] ?? 0, scores[right + 'Right'] ?? 0)
   const leftIris = irisPosition(points, 473, 362, 263)
   const rightIris = irisPosition(points, 468, 33, 133)
   return {
@@ -102,8 +120,8 @@ export function readPose(result: FaceLandmarkerResult): Pose | undefined {
     leftIrisY: leftIris?.y ?? NaN,
     rightIrisY: rightIris?.y ?? NaN,
     irisX: leftIris && rightIris ? (leftIris.x + rightIris.x) / 2 : NaN,
-    leftOpen: opening(points, 362, 263, [[385,380], [386,374], [387,373]]),
-    rightOpen: opening(points, 33, 133, [[158,153], [159,145], [160,144]]),
+    leftOpen: opening(points, 362, 263, leftLids),
+    rightOpen: opening(points, 33, 133, rightLids),
   }
 }
 
@@ -156,8 +174,7 @@ export function createCalibration() {
   let last = 0
   return (result: FaceLandmarkerResult, now: number): {message: string; baseline?: Pose} => {
     const pose = readPose(result)
-    if (!pose || Math.abs(pose.x - .5) > .25 || Math.abs(pose.y - .5) > .25 ||
-        Math.abs(pose.yaw) > 22 || Math.abs(pose.pitch) > 25) {
+    if (!pose || outsideCenter(pose)) {
       poses.length = 0
       return {message: pose ? 'Face the screen to calibrate' : 'Move into view to calibrate'}
     }

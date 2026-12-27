@@ -1,12 +1,10 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {DEFAULT_TIMER, remainingSeconds, type TimerMessage, type TimerResponse, type TimerState} from './model'
 
 export type TimerController = ReturnType<typeof useTimer>
 
 export function useTimer() {
-  const [timer, setTimer] = useState(DEFAULT_TIMER)
-  const [now, setNow] = useState(Date.now)
-  const [ready, setReady] = useState(false)
+  const [timer, setTimer] = useState<TimerState>()
   const [error, setError] = useState('')
   const revision = useRef(0)
 
@@ -15,11 +13,7 @@ export function useTimer() {
     try {
       const result: TimerResponse = await chrome.runtime.sendMessage(message)
       if ('error' in result) throw new Error(result.error)
-      if (current === revision.current) {
-        setTimer(result.timer)
-        setReady(true)
-        setNow(Date.now())
-      }
+      if (current === revision.current) setTimer(result.timer)
       setError('')
       return true
     } catch (e) {
@@ -31,10 +25,9 @@ export function useTimer() {
   useEffect(() => {
     function update(changes: Record<string, chrome.storage.StorageChange>) {
       if (changes.timer?.newValue) {
+        // A storage event can overtake a reply to an older command.
         revision.current++
         setTimer(changes.timer.newValue as TimerState)
-        setReady(true)
-        setNow(Date.now())
       }
     }
     chrome.storage.local.onChanged.addListener(update)
@@ -48,13 +41,21 @@ export function useTimer() {
     }
   }, [send])
 
-  useEffect(() => {
-    if (!timer.endsAt) return
+  return {timer: timer ?? DEFAULT_TIMER, send, ready: !!timer, error}
+}
+
+// Only the timer view subscribes to ticks. The worker owns phase changes,
+// so a throttled tab can recompute the display directly from the deadline.
+export function useCountdown({timer, send}: TimerController) {
+  const [seconds, setSeconds] = useState(() => remainingSeconds(timer))
+  useLayoutEffect(() => {
     const refresh = () => {
-      const time = Date.now()
-      setNow(time)
-      if (!remainingSeconds(timer, time)) void send({action: 'get'})
+      const remaining = remainingSeconds(timer)
+      setSeconds(remaining)
+      if (!remaining && timer.timerRunning) void send({action:'get'})
     }
+    refresh()
+    if (!timer.endsAt) return
     const id = window.setInterval(refresh, 500)
     document.addEventListener('visibilitychange', refresh)
     return () => {
@@ -62,5 +63,5 @@ export function useTimer() {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [timer, send])
-  return {timer, send, ready, error, seconds: remainingSeconds(timer, now)}
+  return seconds
 }

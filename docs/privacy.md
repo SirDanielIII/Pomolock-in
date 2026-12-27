@@ -1,6 +1,6 @@
 # Pomolock-in privacy policy
 
-Last updated December 26, 2026 · Chrome extension version 2.0.0
+Last updated December 27, 2026 · Chrome extension version 2.0.0
 
 Pomolock-in helps you run focus sessions and plan tasks. You can use the timer and manage goals without an account. Webcam tracking, site reminders and remote AI planning are optional. Pomolock-in has no central server and sends no analytics to the developers.
 
@@ -15,7 +15,7 @@ Pomolock-in’s use and transfer of user data, including information received fr
 | Data | Where it goes |
 | --- | --- |
 | Focus duration, break duration and number of rounds | Chrome sync storage. Chrome can sync these settings across devices. |
-| Timer deadline, session totals, goals, site lists, theme, sound, webcam sensitivity and handwritten notes preference | Local extension storage on the device |
+| Timer deadline, session totals, goals, site lists, theme, sound, webcam sensitivity, reminder delays and handwritten notes preference | Local extension storage on the device |
 | AI provider choice, custom base URL and model ID | Local extension storage. Keep credentials out of the URL. |
 | API keys | In-memory session storage by default. If you choose **Remember API key on this device**, the extension encrypts that provider’s key before saving it locally. API keys never go to Chrome Sync. |
 | Rate-limit cooldown and active reminder | Chrome session storage. Restarting Chrome or reloading the extension clears them. |

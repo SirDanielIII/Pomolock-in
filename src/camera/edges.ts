@@ -1,5 +1,5 @@
-import type {Pose, Reference, SideTarget} from './pose.ts'
-import {hasIrises, headSteady} from './vertical.ts'
+import {headSteady, type Pose, type Reference, type SideTarget} from './pose.ts'
+import {hasIrises} from './vertical.ts'
 
 export function sideFor(target: SideTarget) {
   return target.endsWith('Left') ? 'left' : 'right'

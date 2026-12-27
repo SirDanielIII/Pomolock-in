@@ -12,6 +12,17 @@ export type Plan = {
   offerNano?: Exclude<NanoState, 'unavailable'>
 }
 
+const failedRequest = {
+  api: 'Could not reach the Gemini API.',
+  openai: 'Endpoint unavailable. Check the model and key in Settings.',
+  nano: 'Nano couldn’t make a plan. Try again or change providers.',
+}
+const emptyPlan = {
+  api: 'Gemini API returned no usable suggestions.',
+  openai: 'Your model returned no usable suggestions.',
+  nano: 'Nano didn’t return any suggestions.',
+}
+
 // Follow Google's lightweight model family without spending a request on model discovery.
 const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent'
 
@@ -73,7 +84,7 @@ async function askCloud(prompt: string, key: string, signal: AbortSignal) {
 }
 
 export async function checkGeminiKey(key: string, signal: AbortSignal) {
-  const result = await askCloud(samplePrompt, key, signal).catch(() => ({notice:'Could not reach the Gemini API.'}))
+  const result = await askCloud(samplePrompt, key, signal).catch(() => ({notice:failedRequest.api}))
   if (!('answer' in result)) return result.notice
   try {
     validateSample(result.answer ?? '')
@@ -93,23 +104,13 @@ export async function suggestGoals(
 ): Promise<Plan> {
   signal.throwIfAborted()
   const prompt = planningPrompt(input, minutes)
-  const parse = (answer:string) => parseTasks(answer, Array.isArray(input))
-
+  let answer = ''
   let notice: string | undefined
-  if (provider === 'openai') {
-    progress('Planning with your selected model…')
-    try {
-      const steps = parse(await askEndpoint(prompt, signal))
-      signal.throwIfAborted()
-      if (steps.length) return {steps, source:'OpenAI-compatible'}
-      notice = 'Your model returned no usable suggestions.'
-    } catch {
-      signal.throwIfAborted()
-      notice = 'Endpoint unavailable. Check the model and key in Settings.'
-    }
-  }
-  if (provider === 'api') {
-    try {
+  try {
+    if (provider === 'openai') {
+      progress('Planning with your selected model…')
+      answer = await askEndpoint(prompt, signal)
+    } else if (provider === 'api') {
       const {geminiKey, geminiRetryAt} = await geminiCredentials()
       signal.throwIfAborted()
       if (geminiRetryAt && geminiRetryAt > Date.now()) {
@@ -117,33 +118,31 @@ export async function suggestGoals(
       } else if (geminiKey) {
         progress('Planning with the Gemini API…')
         const result = await askCloud(prompt, geminiKey, signal)
-        signal.throwIfAborted()
-        const steps = parse(result.answer ?? '')
-        if (steps.length) return { steps, source: 'Gemini API' }
-        notice = result.notice ?? 'Gemini API returned no usable suggestions.'
+        answer = result.answer ?? ''
+        notice = result.notice
       } else {
         notice = 'Add your Gemini API key in Settings.'
       }
-    } catch {
+    } else if (provider === 'nano') {
+      const state = await nanoAvailability()
       signal.throwIfAborted()
-      notice = 'Could not reach the Gemini API.'
+      if (state === 'unavailable') return {steps:[], notice:'Nano isn’t available in this browser.'}
+      if (state !== 'available' && !allowDownload) return {steps:[], offerNano:state}
+      answer = await askNano(prompt, signal, progress, state, allowDownload)
     }
+  } catch {
+    notice = failedRequest[provider]
   }
-  const state = await nanoAvailability()
   signal.throwIfAborted()
-  if (state !== 'unavailable') {
-    if (provider !== 'nano' || (state !== 'available' && !allowDownload)) {
-      return {steps:[], notice, offerNano:state}
-    }
-    try {
-      const steps = parse(await askNano(prompt, signal, progress, state, allowDownload))
-      signal.throwIfAborted()
-      if (steps.length) return {steps, source:'Gemini Nano'}
-      notice = 'Nano didn’t return any suggestions.'
-    } catch {
-      signal.throwIfAborted()
-      notice = 'Nano couldn’t make a plan. Try again or change providers.'
-    }
+  const steps = parseTasks(answer, Array.isArray(input))
+  if (steps.length) return {steps, source:providerNames[provider]}
+  notice ??= emptyPlan[provider]
+
+  // A failed remote request can offer Nano. Only an explicit choice starts it.
+  if (provider !== 'nano') {
+    const state = await nanoAvailability()
+    signal.throwIfAborted()
+    if (state !== 'unavailable') return {steps, notice, offerNano:state}
   }
-  return {steps:[], notice:notice ?? 'Nano isn’t available in this browser.'}
+  return {steps, notice}
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {launchExtension, waitForExtension} from './extension.mjs'
+import {launchExtension, waitForExtension} from './fixtures/extension.mjs'
 
 test('a browser restart restores the deadline and theme, clears session-only keys and supports offscreen audio', {timeout:30000}, async t => {
   const browser = await launchExtension(t, {persistent:true, timeout:30_000})

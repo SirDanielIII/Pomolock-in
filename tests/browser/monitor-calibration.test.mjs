@@ -1,19 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {finishEarly, startCalibration} from './calibrate.mjs'
-import {launchExtension} from './extension.mjs'
-import {usePortrait} from './portrait.mjs'
+import {openCamera, finishEarly, startCalibration} from './fixtures/camera.mjs'
+import {usePortrait} from './fixtures/portrait.mjs'
 
 test('two calibrated monitor directions only apply in Relaxed and can be cleared', async t => {
-  const {open} = await launchExtension(t, {
-    args:['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'], timeout:15_000,
-  })
-  const page = await open('workspace.html')
+  const {page, button, click, status, look} = await openCamera(t)
   await usePortrait(page, true)
-  const button = name => page.getByRole('button', {name, exact:true})
-  const click = name => button(name).click()
-  const status = name => page.locator('.camera-status').getByText(name, {exact:true}).waitFor()
-  const look = index => page.evaluate(index => { window.pose = index }, index)
   const monitors = page.getByText('3 screens calibrated', {exact:true})
 
   await click('Start preview')

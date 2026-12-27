@@ -4,9 +4,9 @@ import test from 'node:test'
 import {createCalibration, readPose} from '../../src/camera/pose.ts'
 import {createSample} from '../../src/camera/reference.ts'
 import {createTracker} from '../../src/camera/tracking.ts'
-import {calibrateMainScreen} from './calibrate.mjs'
-import {launchExtension} from './extension.mjs'
-import {installCameraStream, portrait, usePortrait} from './portrait.mjs'
+import {openCamera, calibrateMainScreen} from './fixtures/camera.mjs'
+import {launchExtension} from './fixtures/extension.mjs'
+import {installCameraStream, portrait, usePortrait} from './fixtures/portrait.mjs'
 
 // Keep the same pixels everywhere except the two eyes. The irises move
 // under the lids, which follow partway during vertical looks.
@@ -75,11 +75,7 @@ async function prepareEyes(page) {
 }
 
 test('Calibrate alone guides Balanced through the eyes, beeps, finishes and releases the camera', {timeout:200_000}, async t => {
-  const {open, restart} = await launchExtension(t, {
-    persistent:true,
-    args:['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio'], timeout:15_000,
-  })
-  const page = await open('workspace.html')
+  const {page, click, restart} = await openCamera(t, {persistent:true, sound:true})
   await usePortrait(page, true)
   await page.evaluate(() => { window.sidePose = window.cameraFrames[2] })
   await prepareEyes(page)
@@ -101,7 +97,6 @@ test('Calibrate alone guides Balanced through the eyes, beeps, finishes and rele
       return start.apply(this, args)
     }
   })
-  const click = name => page.getByRole('button', {name, exact:true}).click()
   await click('Calibrate')
   const dialog = page.getByRole('dialog', {name:'Webcam calibration'})
   const track = await dialog.locator('video').evaluateHandle(el => el.srcObject.getVideoTracks()[0])
@@ -298,18 +293,9 @@ test('Face Landmarker stays focused at all eight edge dots and alerts beyond the
 })
 
 test('eye-only gaze drives live labels, handwritten notes and one reminder in the workspace', async t => {
-  const {context, open} = await launchExtension(t, {
-    args:['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'], timeout:15_000,
-  })
-  const page = await open('workspace.html')
-  await page.evaluate(() => chrome.storage.local.set({muted:true}))
+  const {page, context, click, look} = await openCamera(t)
   await prepareEyes(page)
   await installCameraStream(page)
-  const click = name => page.getByRole('button', {name, exact:true}).click()
-  const look = async (index, status) => {
-    await page.evaluate(i => { window.pose = i }, index)
-    await page.getByText(status, {exact:true}).waitFor()
-  }
   await click('Start preview')
   await calibrateMainScreen(page)
   await look(1, 'Looking down')

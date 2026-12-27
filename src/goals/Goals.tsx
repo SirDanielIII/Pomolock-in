@@ -1,9 +1,11 @@
 import {useRef, useState} from 'react'
 import {GripVertical, ListChecks, Plus, Sparkles, Trash2, X} from 'lucide-react'
-import {useLocalValue} from '../shared/useLocalValue'
-import {MAX_GOAL_LENGTH, saveGoal, EMPTY_GOALS} from './model'
+import {useLocalValue} from '../shared/storage'
+import {MAX_GOAL_LENGTH, saveGoal, EMPTY_GOALS, type GoalAction} from './model'
 import Planner from './Planner'
 import './goals.css'
+
+const goalDragType = 'application/x-pomolock-goal'
 
 export default function Goals({ minutes, openPlanningSettings }: { minutes: number; openPlanningSettings: () => void }) {
   const goals = useLocalValue('goals', EMPTY_GOALS)
@@ -15,7 +17,7 @@ export default function Goals({ minutes, openPlanningSettings }: { minutes: numb
   const adding = useRef<HTMLInputElement>(null)
   const completed = goals.filter(goal => goal.completed).length
 
-  async function save(action: Parameters<typeof saveGoal>[0]) {
+  async function save(action: GoalAction) {
     try {
       await saveGoal(action)
       setError('')
@@ -85,21 +87,21 @@ export default function Goals({ minutes, openPlanningSettings }: { minutes: numb
         {goals.map(({ id, text, completed }, index) => (
           <li key={id} className={dropTarget === id ? 'goal-target' : ''}
             onDragOver={event => {
-              if (!event.dataTransfer.types.includes('application/x-pomolock-goal')) return
+              if (!event.dataTransfer.types.includes(goalDragType)) return
               event.preventDefault()
               setDropTarget(id)
             }}
             onDrop={event => {
               event.preventDefault()
               setDropTarget(undefined)
-              const from = event.dataTransfer.getData('application/x-pomolock-goal')
+              const from = event.dataTransfer.getData(goalDragType)
               if (from) void save({ type: 'move', id: from, to: id })
             }}>
             <button className="icon-button goal-drag" draggable aria-label={`Reorder ${text}`}
               title="Drag or use the up and down arrow keys"
               aria-keyshortcuts="ArrowUp ArrowDown"
               onDragStart={event => {
-                event.dataTransfer.setData('application/x-pomolock-goal', id)
+                event.dataTransfer.setData(goalDragType, id)
                 event.dataTransfer.effectAllowed = 'move'
               }}
               onDragEnd={() => setDropTarget(undefined)}

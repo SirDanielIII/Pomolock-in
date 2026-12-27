@@ -1,7 +1,7 @@
 import {ArrowUpRight, PanelsTopLeft} from 'lucide-react'
 import {mountApp} from './App'
 import {saveGoal, EMPTY_GOALS} from '../goals/model'
-import {useLocalValue} from '../shared/useLocalValue'
+import {useLocalValue} from '../shared/storage'
 import {openWorkspace} from '../shared/openWorkspace'
 
 mountApp('popup', function Popup({controls}) {

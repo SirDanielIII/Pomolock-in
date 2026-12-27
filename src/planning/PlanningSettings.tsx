@@ -1,15 +1,20 @@
 import {useEffect, useState} from 'react'
 import {Check, ExternalLink, KeyRound, LoaderCircle, X} from 'lucide-react'
 import {checkGeminiKey, providerNames, type Provider} from './suggestGoals'
-import {usePlanning} from './usePlanning'
+import {usePlanning, type PlanningPreferences} from './usePlanning'
 import EndpointSettings from './EndpointSettings'
 import NanoSettings from './NanoSettings'
 import {canUseKey, readKey, saveKey} from './credentials'
-import ApiKeyInput from './ApiKeyInput'
-import RememberKey from './RememberKey'
+import ApiKeyInput, {RememberKey} from './ApiKeyInput'
+import './planning.css'
 
 export default function PlanningSettings({close}: {close?: () => void}) {
   const preferences = usePlanning()
+  return preferences ? <ProviderSettings preferences={preferences} close={close}/> : <p role="status">Loading settings…</p>
+}
+
+// Inline setup reuses the planner's storage subscription and decrypted key metadata.
+export function ProviderSettings({preferences, close}: {preferences: PlanningPreferences; close?: () => void}) {
   const [choice, setChoice] = useState<Provider>()
   const [draft, setDraft] = useState<string>()
   const [remember, setRemember] = useState<boolean>()
@@ -34,7 +39,6 @@ export default function PlanningSettings({close}: {close?: () => void}) {
     }
   }, [key, invalid, retry])
 
-  if (!preferences) return <p role="status">Loading settings…</p>
   const {provider = 'api', geminiStorage} = preferences
   const hasKey = canUseKey(geminiStorage)
   const remembered = geminiStorage === 'local'

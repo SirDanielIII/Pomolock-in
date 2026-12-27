@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {launchExtension} from './extension.mjs'
+import {launchExtension} from './fixtures/extension.mjs'
 
 test('popup, workspace, settings and distraction monitoring share one timer', {timeout:50000}, async t => {
   const {context, open} = await launchExtension(t, {timeout:6_000})

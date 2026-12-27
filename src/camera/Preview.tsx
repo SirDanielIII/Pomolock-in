@@ -52,7 +52,14 @@ export default function Preview({deviceId, tracking, calibrating, onClose, optio
   const processFrame = useEffectEvent((track: ReturnType<typeof createTracker>, frame: FaceLandmarkerResult, now: number) => {
     if (canvas.current) draw(canvas.current, frame.faceLandmarks[0] ?? [])
     const sample = track(frame, now, options)
-    setResult(sample)
+    // Landmarks move every frame. Render React's labels only when they change.
+    setResult(last => {
+      if (last?.status !== sample.status) return sample
+      if (!tracking) return last
+      const unchanged = last.percent === sample.percent && last.awaySeconds === sample.awaySeconds &&
+        last.reminders === sample.reminders && last.alert === sample.alert
+      return unchanged ? last : sample
+    })
     if (tracking && sample.notify) {
       void chrome.runtime.sendMessage({action: 'away', missingFace:sample.alert === 'missing'}).catch(() => {
         // The on-screen reminder still works if Chrome cannot show notifications.

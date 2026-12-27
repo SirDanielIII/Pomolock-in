@@ -1,12 +1,12 @@
-import {useEffect, useRef, useState} from 'react'
+import {useState} from 'react'
 import {CircleCheck, LoaderCircle, Search, X} from 'lucide-react'
 import {
   endpointClient, normalizeBase, normalizeEndpointKey, requestAccess,
   type Endpoint, type PlanningProof,
 } from './endpoint'
 import {canUseKey, readEndpointKey, saveKey, type Credential, type KeyStatus} from './credentials'
-import ApiKeyInput from './ApiKeyInput'
-import RememberKey from './RememberKey'
+import ApiKeyInput, {RememberKey} from './ApiKeyInput'
+import {usePlanningRequest} from './usePlanning'
 
 type Props = {saved?: Endpoint; storage?: KeyStatus; savedKeyLength?: number; close?: () => void; useNano: () => void}
 type VerifiedModel = PlanningProof & {credential: Credential; model: string}
@@ -44,30 +44,28 @@ export default function EndpointSettings({saved, storage, savedKeyLength, close,
   const [error, setError] = useState('')
   const [proof, setProof] = useState<VerifiedModel>()
   const [searchStatus, setSearchStatus] = useState<{passed: boolean; message: string}>()
-  const request = useRef<AbortController | null>(null)
+  const request = usePlanningRequest()
   const storageChange = !models && saved?.requiresKey && useSavedKey &&
     rememberEndpoint !== (storage === 'local')
-  useEffect(() => () => request.current?.abort(), [])
 
   function cancel() {
-    request.current?.abort()
+    request.cancel()
     setBusy(undefined)
     setError('')
     setSearchStatus(undefined)
   }
 
   function choose(id: string) {
-    cancel()
     setProof(undefined)
     setModel(id)
     if (id) void run('test', id)
+    else cancel()
   }
 
   async function run(action: 'models' | 'test' | 'search', id = model) {
-    cancel()
-    const controller = new AbortController()
-    const {signal} = controller
-    request.current = controller
+    const signal = request.start()
+    setError('')
+    setSearchStatus(undefined)
     setBusy(action)
     try {
       if (action === 'search') {
@@ -80,18 +78,17 @@ export default function EndpointSettings({saved, storage, savedKeyLength, close,
           : 'Search verified · ' + result.source})
         return
       }
-      const baseUrl = normalizeBase(url)
       if (needsConsent) return
-      let secret = normalizeEndpointKey(key)
+      const baseUrl = normalizeBase(url)
+      const token = normalizeEndpointKey(key)
       if (action === 'models') {
         setUrl(baseUrl)
         await requestAccess(baseUrl)
       }
       signal.throwIfAborted()
-      if (useSavedKey && !secret) {
-        secret = await readEndpointKey(baseUrl)
-        signal.throwIfAborted()
-      }
+      // Only reuse a credential for the exact base URL the user verified.
+      const secret = useSavedKey && !token ? await readEndpointKey(baseUrl) : token
+      signal.throwIfAborted()
       const client = endpointClient(baseUrl, secret, signal)
       if (action === 'models') {
         const ids = await client.models()
@@ -116,7 +113,7 @@ export default function EndpointSettings({saved, storage, savedKeyLength, close,
 
   async function confirm() {
     if (busy && busy !== 'search') return
-    request.current?.abort()
+    request.cancel()
     setBusy('saving')
     try {
       if (storageChange) {

@@ -2,20 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {readPose} from '../../src/camera/pose.ts'
 import {createTracker} from '../../src/camera/tracking.ts'
+import {closed, face, left, missing} from './camera-fixtures.mjs'
 
-function face(up, closed = 0) {
-  const data = new Float64Array(16)
-  data[10] = 1
-  const categories = ['Left', 'Right'].flatMap(eye => [
-    {categoryName:'eyeLookUp' + eye, score:up}, {categoryName:'eyeBlink' + eye, score:closed},
-  ])
-  return {faceLandmarks:[[{}, {x:.5, y:.5}]], facialTransformationMatrixes:[{data}], faceBlendshapes:[{categories}]}
-}
-
-const rest = face(.12)
-const up = face(.91)
-const blink = face(.05, .92)
-const missing = {faceLandmarks:[], facialTransformationMatrixes:[], faceBlendshapes:[]}
+const rest = face({up:.12})
+const up = face({up:.91})
+const blink = face({up:.05, blink:.92})
 
 test('one low reading every three or five seconds preserves a sustained look and sends one reminder', () => {
   for (const [sensitivity, dwell] of [['balanced', 600], ['strict', 400], ['relaxed', 4000]]) {
@@ -66,16 +57,14 @@ test('alternating low readings and brief glances cannot accumulate a reminder', 
 
 test('a recent majority rejects a competing direction without giving it dwell, and the release threshold is lower', () => {
   const track = createTracker()
-  const side = face(0)
-  side.faceBlendshapes[0].categories.push(
-    {categoryName:'eyeLookOutLeft', score:.7}, {categoryName:'eyeLookInRight', score:.7})
+  const side = face({left:.7})
   for (const t of [0, 200, 400]) assert.equal(track(up, t).status, 'Facing screen')
   assert.equal(track(side, 600).status, 'Facing screen')
   assert.equal(track(up, 800).status, 'Looking up')
-  for (const t of [1000, 1200, 1400]) assert.equal(track(face(.38), t).status, 'Looking up')
+  for (const t of [1000, 1200, 1400]) assert.equal(track(face({up:.38}), t).status, 'Looking up')
   track(rest, 1600)
   assert.equal(track(rest, 1800).status, 'Facing screen')
-  for (let t = 2000; t <= 3000; t += 200) assert.equal(track(face(.38), t).status, 'Facing screen')
+  for (let t = 2000; t <= 3000; t += 200) assert.equal(track(face({up:.38}), t).status, 'Facing screen')
   const stale = createTracker()
   stale(up, 0)
   stale(up, 400)
@@ -84,8 +73,8 @@ test('a recent majority rejects a competing direction without giving it dwell, a
 })
 
 test('a calibrated upward look survives brief edge noise but an edge or center return cannot trigger a reminder', () => {
-  const edge = face(.22)
-  const above = face(.32)
+  const edge = face({up:.22})
+  const above = face({up:.32})
   const baseline = {...readPose(rest), eyes:{
     closed:readPose(blink), down:{...readPose(rest), down:.4}, top:readPose(edge), up:readPose(above),
   }}
@@ -112,17 +101,24 @@ test('a calibrated upward look survives brief edge noise but an edge or center r
   }
 })
 
-test('two quick blink samples never erase an established look or retrigger its reminder', () => {
-  const track = createTracker()
-  for (let t = 0; t <= 30_000; t += 200) {
-    const result = track(t % 4000 >= 3600 ? blink : up, t)
-    if (t >= 600) assert.equal(result.status, 'Looking up')
-    assert.equal(result.notify, t === 10_600)
+test('one or two blink frames every four seconds preserve a sustained look and its single reminder', () => {
+  const side = face({eyes:left})
+  const shut = face({eyes:closed})
+  for (const [status, frameAt] of [
+    ['Looking up', t => t % 4000 >= 3600 ? blink : up],
+    ['Looking sideways', t => t > 0 && t % 4000 === 0 ? shut : side],
+  ]) {
+    const track = createTracker()
+    for (let t = 0; t <= 30_000; t += 200) {
+      const result = track(frameAt(t), t)
+      if (t >= 600) assert.equal(result.status, status)
+      assert.equal(result.notify, t === 10_600)
+    }
+    const returned = track(face(), 30_200)
+    assert.equal(returned.status, 'Facing screen')
+    assert.equal(returned.alert, undefined)
+    assert.equal(returned.reminders, 1)
   }
-  const returned = track(face(0), 30_200)
-  assert.equal(returned.status, 'Facing screen')
-  assert.equal(returned.alert, undefined)
-  assert.equal(returned.reminders, 1)
 })
 
 test('a delayed frame, missing face, change of sensitivity or new calibration discards stale eye evidence', () => {

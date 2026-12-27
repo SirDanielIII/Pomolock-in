@@ -1,14 +1,30 @@
-import {useEffect, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 import {providerNames, type Provider} from './suggestGoals'
 import type {Endpoint} from './endpoint'
 import {readKey, type KeyStatus} from './credentials'
 
+// Each form owns one request. Cancel stale results when a new choice replaces
+// the request, the user cancels, or the form is closed.
+export function usePlanningRequest() {
+  const request = useRef<AbortController | null>(null)
+  const cancel = () => request.current?.abort()
+  useEffect(() => cancel, [])
+  function start() {
+    cancel()
+    request.current = new AbortController()
+    return request.current.signal
+  }
+  return {start, cancel}
+}
+
+export type PlanningPreferences = {
+  provider?:Provider; geminiStorage?:KeyStatus; geminiKeyLength?:number
+  endpoint?:Endpoint; endpointStorage?:KeyStatus; endpointKeyLength?:number
+}
+
 // Wait for both stores to avoid briefly offering cloud planning to Nano users.
 export function usePlanning() {
-  const [preferences, setPreferences] = useState<{
-    provider?:Provider; geminiStorage?:KeyStatus; geminiKeyLength?:number
-    endpoint?:Endpoint; endpointStorage?:KeyStatus; endpointKeyLength?:number
-  }>()
+  const [preferences, setPreferences] = useState<PlanningPreferences>()
   useEffect(() => {
     let revision = 0
     async function load() {

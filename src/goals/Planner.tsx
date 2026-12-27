@@ -1,10 +1,10 @@
-import {useEffect, useRef, useState} from 'react'
+import {useState} from 'react'
 import {ArrowLeftRight, Check, LoaderCircle} from 'lucide-react'
-import PlanningSettings from '../planning/PlanningSettings'
+import {ProviderSettings} from '../planning/PlanningSettings'
 import {providerNames, suggestGoals, type Plan, type Provider} from '../planning/suggestGoals'
-import {usePlanning} from '../planning/usePlanning'
+import {usePlanning, usePlanningRequest} from '../planning/usePlanning'
 import {canUseKey} from '../planning/credentials'
-import NanoDetails from '../planning/NanoDetails'
+import {NanoDetails} from '../planning/NanoSettings'
 import type {Goal} from './model'
 
 interface PlannerProps {
@@ -29,7 +29,7 @@ export default function Planner({openPlanningSettings, ...props}: PlannerProps) 
         <ArrowLeftRight size={14}/> Change provider
       </button>
     </div>
-    {needsSetup ? <PlanningSettings/> :
+    {needsSetup ? <ProviderSettings preferences={preferences}/> :
       <Suggestions key={[provider, endpoint?.baseUrl, endpoint?.model].join('|')} provider={provider}
         endpoint={endpoint?.baseUrl} selectedId={selectedId} onSelect={setSelectedId} {...props}/>}
   </div>
@@ -48,38 +48,32 @@ function Suggestions({draft, minutes, goals, onAdd, provider, endpoint, selected
   const [fallback, setFallback] = useState<{input: string | string[]; minutes: number; plan: Plan}>()
   const [index, setIndex] = useState(0)
   const [saving, setSaving] = useState(false)
-  const request = useRef<AbortController | null>(null)
-
-  useEffect(() => () => request.current?.abort(), [])
+  const request = usePlanningRequest()
 
   function cancel() {
-    request.current?.abort()
+    request.cancel()
     setProgress(undefined)
   }
 
   async function suggest(input: string | string[], using = provider, duration = minutes, allowDownload = false) {
     setFallback(undefined)
     setPlan(undefined)
-    const controller = new AbortController()
-    request.current = controller
+    const signal = request.start()
     const title = Array.isArray(input) ? 'Generating next step…' : 'Generating steps…'
     function report(detail: string) {
-      if (!controller.signal.aborted) setProgress({title, detail})
+      if (!signal.aborted) setProgress({title, detail})
     }
     report('Preparing suggestions…')
     try {
-      const result = await suggestGoals(input, duration, controller.signal, report, using, allowDownload)
-      if (controller.signal.aborted) return
+      const result = await suggestGoals(input, duration, signal, report, using, allowDownload)
+      if (signal.aborted) return
       setIndex(0)
       if (result.offerNano) setFallback({input, minutes:duration, plan:result})
       else setPlan(result)
     } catch {
-      if (!controller.signal.aborted) setPlan({steps:[], notice:'Couldn’t make a plan. Try again or change providers.'})
+      if (!signal.aborted) setPlan({steps:[], notice:'Couldn’t make a plan. Try again or change providers.'})
     } finally {
-      if (request.current === controller) {
-        request.current = null
-        setProgress(undefined)
-      }
+      if (!signal.aborted) setProgress(undefined)
     }
   }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {allowedPresets} from '../../src/sites/rules.ts'
-import {launchExtension} from './extension.mjs'
+import {allowedPresets} from '../../src/sites/presets.ts'
+import {launchExtension} from './fixtures/extension.mjs'
 
 test('site reminders start off and save presets and typed changes automatically', async t => {
   const {open} = await launchExtension(t)
