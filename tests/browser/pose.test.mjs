@@ -77,13 +77,22 @@ test('workspace shows live head turns and reminds for sideways looks while allow
   const count = () => page.evaluate(async () => (await chrome.storage.local.get('timer')).timer.stats.away)
   assert.equal(await count(), 0)
   assert.equal(await page.getByText('Taking notes', {exact:true}).count(), 1)
+  // Apply the new delay during focus without restarting the camera or session.
+  const webcam = page.locator('#webcam')
+  await webcam.locator('summary').filter({hasText:'Reminder timing'}).click()
+  const away = webcam.getByRole('spinbutton', {name:/Looking away/})
+  await away.fill('3')
+  await away.blur()
   const popup = context.waitForEvent('page', {timeout:25_000})
+  const start = performance.now()
   await look(2, 'Looking sideways')
   const reminder = await popup
+  const elapsed = performance.now() - start
+  assert.ok(elapsed >= 2800 && elapsed < 9000, 'Expected a 3s sideways-look alert, got ' + elapsed + ' ms')
   await reminder.getByRole('heading', {name:'Still there?'}).waitFor()
   assert.equal(await count(), 1)
   await page.bringToFront()
-  await page.getByText('Away for 10 seconds.').waitFor()
+  await page.locator('.camera-reminder').filter({hasText:'Away for 3 seconds.'}).waitFor()
   await look(0, 'Facing screen')
   await page.locator('.camera-reminder').waitFor({state:'detached'})
   await click('Stop session')

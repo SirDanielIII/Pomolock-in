@@ -68,7 +68,8 @@ test('webcam, planning and site editing can expand together, preserving the time
   assert.match(await blocked.inputValue(), /my\.example.*youtube\.com.*instagram\.com/)
   assert.deepEqual(await positions(),before)
   await click('Start preview')
-  await page.getByText('No face detected', {exact:true}).waitFor()
+  await page.locator('.camera-status').getByText('No face detected', {exact:true}).waitFor()
+  await page.locator('#webcam summary').filter({hasText:'Reminder timing'}).click()
   for (const width of [360, 760, 761, 915, 1023, 1024, 1280]) {
     await page.setViewportSize({width,height:720})
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(width))

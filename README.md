@@ -69,13 +69,17 @@ When you see **Calibration complete**, review how often the tracker recognized e
 - **Balanced** is the default for one screen. It checks head direction, sustained glances and closed eyes. **Strict** also uses one screen and picks up smaller turns and shorter glances.
 - **Balanced** and **Strict** use nine points to learn where your screen ends. A green dot appears at the center, the four corners and the midpoint of each edge, one position at a time. If a side or corner is hard to measure, choose **Retry step** or **Skip step**. The review shows how many points you captured. **Eyes above the screen** means about a hand’s width above the display. **Eyes down to the keyboard** helps distinguish a downward glance from closed eyes.
 - **Relaxed** gives you time to glance between screens. A strong eye movement or closed eyes must last four seconds to count. Choose up to three screens when you calibrate, then turn toward each one when prompted. Pomolock-in learns your head positions without detecting or capturing your displays.
-- **Handwritten notes** lets you look down to write. In Balanced and Relaxed, if the camera sees you tilt your head down and then loses sight of your face, you have 15 seconds before the usual away timer starts. Time marked **Taking notes** doesn’t count as facing the screen.
+- **Handwritten notes** lets you look down to write. If the camera sees you tilt your head down and then loses sight of your face, Balanced and Relaxed can keep showing **Taking notes** for up to 15 seconds. This time counts toward the no-face delay and doesn’t count as facing the screen.
 
 **Use calibration** saves the measurements for that camera in this Chrome profile. Balanced and Strict share the same nine points, even after you restart Chrome. Older calibrations still work. Choose **Recalibrate** to add missing points or adjust to a new camera angle.
 
 **Reset calibration** removes that camera’s measurements and restores the defaults. It keeps your sensitivity and handwritten notes settings. Only Relaxed uses the saved monitor positions. **Clear monitors** removes just those extra positions.
 
-Turn on **Tracking** and keep the workspace open during focus. You’ll get one reminder after ten continuous seconds away. In Strict, three continuous seconds with no face in view trigger a reminder, even with handwritten notes on. The video label shows the current estimate. The percentage below it summarizes time facing the screen since tracking started. The camera turns off when you pause, take a break, stop the session or close the workspace.
+Turn on **Tracking** and keep the workspace open during focus. By default, you’ll get a pop-up after **10 seconds looking away** or **30 seconds without a face in view**. Each delay starts from zero when the camera switches between the two. You’ll get one reminder until you return to the screen. The focus timer keeps running.
+
+Open **Webcam → Reminder timing** to change either delay in seconds. Press Enter or leave the field to save. Your settings apply to all three sensitivity modes and stay in this Chrome profile. **Reset to defaults** restores just these two delays.
+
+The video label shows the current estimate. The percentage below it summarizes time facing the screen since tracking started. The camera turns off when you pause, take a break, stop the session or close the workspace.
 
 **Site reminders** close the active tab, pause the timer and show a pop-up when you visit a listed site during focus. The extension checks the tab’s URL and title on your device without saving your browsing history. The list starts empty. Turn on reminders to open **Manage sites**, then pick a group or enter domains under **Close tabs for**. Changes save automatically. Subdomains count too.
 

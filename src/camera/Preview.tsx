@@ -78,7 +78,8 @@ export default function Preview({deviceId, tracking, calibrating, onClose, optio
       </div>
       {tracking && result?.alert && dismissed !== result.reminders && (
         <div role="alert" className="camera-reminder">
-          {result.alert === 'missing' ? 'No face detected' : 'Away for 10 seconds.'}
+          {result.alert === 'missing' ? 'No face detected'
+            : `Away for ${result.alertAfter} ${result.alertAfter === 1 ? 'second' : 'seconds'}.`}
           <button aria-label="Dismiss reminder" onClick={() => setDismissed(result.reminders)}>
             <X size={16} />
           </button>

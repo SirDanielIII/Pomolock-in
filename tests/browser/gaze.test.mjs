@@ -332,6 +332,7 @@ test('eye-only gaze drives live labels, handwritten notes and one reminder in th
   await reminder.getByRole('heading', {name:'Still there?'}).waitFor()
   assert.equal(await page.evaluate(async () => (await chrome.storage.local.get('timer')).timer.stats.away), 1)
   await page.bringToFront()
+  await page.locator('.camera-reminder').filter({hasText:'Away for 10 seconds.'}).waitFor()
   await look(0, 'Facing screen')
   await page.locator('.camera-reminder').waitFor({state:'detached'})
   await click('Stop session')

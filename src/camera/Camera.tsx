@@ -3,10 +3,11 @@ import {Check, Play, RefreshCw, ScanFace, ShieldCheck, Square, Video} from 'luci
 import {useLocalPreference} from '../shared/useLocalValue.ts'
 import {disconnectedMessage} from './capture.ts'
 import {screenPoints} from './pose.ts'
-import type {Sensitivity} from './tracking.ts'
+import {defaultReminderDelays, validDelay, type Sensitivity} from './tracking.ts'
 import {initialCamera, useCalibration} from './useCalibration.ts'
 import type {CameraControls} from './useCameraControls.ts'
 import Preview from './Preview.tsx'
+import ReminderTiming from './ReminderTiming.tsx'
 import './camera.css'
 
 type ReportError = (message: string) => void
@@ -55,7 +56,7 @@ function useCameras(onError: ReportError) {
 const descriptions: Record<Sensitivity, string> = {
   relaxed: 'Up to three screens. Only strong glances or closed eyes lasting 4 seconds count.',
   balanced: 'One screen. Checks head direction and sustained eye movement.',
-  strict: 'One screen. Detects smaller glances and alerts after 3 seconds without a face, even while taking notes.',
+  strict: 'One screen. Detects smaller head turns and shorter glances.',
 }
 
 export default function Camera({enabled, tracking, toggleTracking, canPreview, preview, togglePreview, calibrating, setCalibrationOpen,
@@ -65,6 +66,11 @@ export default function Camera({enabled, tracking, toggleTracking, canPreview, p
   const [saved, setSensitivity] = useLocalPreference<Sensitivity>('cameraSensitivity', 'balanced')
   const sensitivity = saved === 'strict' || saved === 'relaxed' ? saved : 'balanced'
   const [handwritten, setHandwritten] = useLocalPreference('handwrittenNotes', false)
+  const [delays, setDelays] = useLocalPreference('cameraReminderDelays', defaultReminderDelays)
+  const reminderDelays = {
+    away: validDelay(delays?.away) ? delays.away : defaultReminderDelays.away,
+    missing: validDelay(delays?.missing) ? delays.missing : defaultReminderDelays.missing,
+  }
   const screens = 1 + (baseline?.monitors?.length ?? 0)
 
   return (
@@ -110,15 +116,14 @@ export default function Camera({enabled, tracking, toggleTracking, canPreview, p
         {preview && !tracking ? 'Preview shows your live status without sending reminders.'
           : enabled && !tracking
           ? 'Tracking will start with your focus timer.'
-          : sensitivity === 'strict' ? 'Alert after 3s without a face or 10s looking away.'
-          : 'During focus, get a nudge after 10s of distraction.'}
+          : `During focus, get a reminder after ${reminderDelays.away}s looking away or ${reminderDelays.missing}s without a face in view.`}
       </p>
       {listError && <p role="status">Couldn’t list cameras. Refresh or try the default camera.</p>}
       {error && <p className="camera-error" role="alert">{error}</p>}
       {calibrationError && !calibrating && <p className="camera-error" role="alert">{calibrationError}</p>}
       {(tracking || (canPreview && preview)) && (
         <Preview key={`${tracking}-${deviceId}`} deviceId={deviceId} tracking={tracking}
-          options={{sensitivity, handwritten, baseline}} onCalibrated={save}
+          options={{sensitivity, handwritten, baseline, reminderDelays}} onCalibrated={save}
           calibrating={calibrating} onClose={() => setCalibrationOpen(false)}
           onReady={onReady} onError={stopWithError} />
       )}
@@ -158,6 +163,7 @@ export default function Camera({enabled, tracking, toggleTracking, canPreview, p
           Handwritten notes
           <span>Allow looking down</span>
         </label>
+        <ReminderTiming delays={reminderDelays} onChange={setDelays}/>
       </div>
       <div className="camera-privacy">
         <ShieldCheck size={16} /> Video stays on this device. Keep this tab open.

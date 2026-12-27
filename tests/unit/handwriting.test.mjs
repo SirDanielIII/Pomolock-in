@@ -17,21 +17,25 @@ function face(pitch, y = .5, yaw = 0, x = .5, down = 0) {
   return {faceLandmarks:[[{}, {x,y}]], facialTransformationMatrixes:[{data}], faceBlendshapes:[{categories}]}
 }
 
-test('a downward head tilt before losing the face allows 15 seconds of writing, then the usual reminder', () => {
-  const sample = createTracker()
-  assert.equal(sample(face(32), 0, notes).status, 'Taking notes')
-  for (let t = 200; t < 15_000; t += 200) {
-    const frame = sample(missing, t, notes)
-    assert.equal(frame.status, 'Taking notes')
-    assert.equal(frame.awaySeconds, 0)
-    assert.equal(frame.percent, 0)
+test('writing does not extend the missing-face deadline in any mode', () => {
+  for (const sensitivity of ['relaxed','balanced','strict']) {
+    for (const delay of [30, 5]) {
+      const options = {...notes, sensitivity}
+      if (delay === 5) options.reminderDelays = {away:10, missing:delay}
+      const sample = createTracker()
+      assert.equal(sample(face(45), 0, options).status, 'Taking notes')
+      const deadline = 200 + delay * 1000
+      for (let t = 200; t <= deadline + 2000; t += 200) {
+        const frame = sample(missing, t, options)
+        const writing = sensitivity !== 'strict' && t < Math.min(15_000, deadline)
+        assert.equal(frame.status, writing ? 'Taking notes' : 'No face detected')
+        assert.equal(frame.awaySeconds, writing ? 0 : Math.floor((t - 200) / 1000))
+        assert.equal(frame.notify, t === deadline)
+        assert.equal(frame.percent, 0)
+      }
+      assert.equal(sample(face(0), deadline + 2200, options).reminders, 1)
+    }
   }
-  for (let t = 15_000; t <= 27_000; t += 200) {
-    const frame = sample(missing, t, notes)
-    assert.equal(frame.status, 'No face detected')
-    assert.equal(frame.notify, t === 25_000)
-  }
-  assert.equal(sample(face(0), 27_200, notes).reminders, 1)
 })
 
 test('one frame of a partial tilt with a nose drop can precede losing the face to the desk', () => {
@@ -52,8 +56,8 @@ test('sideways departures, eye-only glances and ordinary face loss never get wri
     sample(last, 200, notes)
     sample(last, 1000, notes)
     assert.equal(sample(missing, 1200, notes).status, 'No face detected')
-    for (let t = 1400; t <= 11_200; t += 200) sample(missing, t, notes)
-    assert.equal(sample(missing, 11_400, notes).reminders, 1)
+    for (let t = 1400; t < 31_200; t += 200) assert.equal(sample(missing, t, notes).notify, false)
+    assert.equal(sample(missing, 31_200, notes).notify, true)
   }
 })
 

@@ -112,6 +112,17 @@
 .camera-notes { margin-top: 12px; cursor: pointer; }
 .camera-notes input { width: 16px; height: 16px; margin: 0 4px 0 0; }
 .camera-notes span { color: var(--muted); font-size: 12px; font-weight: 500; margin-left: auto; }
+.camera-timing { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.camera-timing summary, .camera-timing label span { display: flex; align-items: center; gap: 8px; }
+.camera-timing summary { cursor: pointer; color: var(--accent); }
+.camera-timing summary svg:last-child { margin-left: auto; }
+.camera-timing[open] summary svg:last-child { transform: rotate(180deg); }
+.camera-timing fieldset { min-width: 0; gap: 8px; }
+.camera-timing label { flex-wrap: wrap; gap: 4px; }
+.camera-timing label span { color: var(--muted); font-size: 13px; }
+.camera-timing input { width: 86px; padding: 7px 8px; color: var(--ink); font-size: 14px; }
+.camera-timing input[aria-invalid=true] { border-color: var(--danger); }
+.camera-timing .reset { font-size: 13px; }
 @container (width < 298px) {
   .camera-notes span { width: 100%; padding-left: 24px; }
 }

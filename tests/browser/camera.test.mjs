@@ -24,7 +24,15 @@ async function openWorkspace(t, cameraFlag, setupDevices) {
   const toggle = page.getByRole('switch', {name: 'Camera tracking'})
   const button = name => page.getByRole('button', {name, exact: true})
   const video = page.locator('video')
-  return {context, page, toggle, button, video}
+  const noFace = page.locator('.camera-status').getByText('No face detected', {exact:true})
+  async function setMissingDelay(seconds) {
+    const webcam = page.locator('#webcam')
+    await webcam.locator('summary').filter({hasText:'Reminder timing'}).click()
+    const input = webcam.getByRole('spinbutton', {name:/No face detected/})
+    await input.fill(String(seconds))
+    await input.blur()
+  }
+  return {context, page, toggle, button, video, noFace, setMissingDelay}
 }
 
 // Use Chromium's fake feed for both inputs while simulating hotplug and camera labels.
@@ -48,7 +56,7 @@ function simulateCameras() {
 }
 
 test('webcam preview is opt-in, lists video inputs and releases each camera on switch, stop or focus', async t => {
-  const {page, button, toggle, video} = await openWorkspace(t, '--use-fake-ui-for-media-stream', simulateCameras)
+  const {page, button, toggle, video, noFace} = await openWorkspace(t, '--use-fake-ui-for-media-stream', simulateCameras)
   const shortcut = button('Webcam tracking')
   async function checkShortcut(status) {
     const off = status === 'Webcam off'
@@ -87,7 +95,7 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
   assert.deepEqual(await page.evaluate(() => window.requests), [])
 
   await button('Start preview').click()
-  await page.getByText('No face detected', {exact:true}).waitFor()
+  await noFace.waitFor()
   await checkShortcut('Preview on')
   await shortcut.click()
   assert.equal(await toggle.getAttribute('aria-checked'), 'true')
@@ -101,7 +109,7 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
 
   await camera.selectOption({label: 'Built-in camera'})
   await page.waitForFunction(() => window.tracks.length === 2 && window.tracks[0].readyState === 'ended')
-  await page.getByText('No face detected', {exact:true}).waitFor()
+  await noFace.waitFor()
   assert.deepEqual(await page.evaluate(() => window.requests), ['usb', 'internal'])
   await button('Stop preview').click()
   await video.waitFor({state: 'detached'})
@@ -109,14 +117,14 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
   await page.waitForFunction(() => window.tracks[1].readyState === 'ended')
 
   await button('Start preview').click()
-  await page.getByText('No face detected', {exact:true}).waitFor()
+  await noFace.waitFor()
   await button('Start focus').click()
   await video.waitFor({state: 'detached'})
   await page.waitForFunction(() => window.tracks[2].readyState === 'ended')
   assert.equal(await button('Start preview').count(), 0)
 
   await shortcut.click()
-  await page.getByText('No face detected').waitFor()
+  await noFace.waitFor()
   await checkShortcut('Tracking on')
   assert.equal(await page.evaluate(() => window.tracks[3].readyState), 'live')
   await shortcut.click()
@@ -126,7 +134,7 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
   assert.ok(await button('Pause').isEnabled())
 
   await toggle.click()
-  await page.getByText('No face detected').waitFor()
+  await noFace.waitFor()
   await checkShortcut('Tracking on')
   await page.evaluate(() => {
     window.devices.splice(1, 1)
@@ -142,19 +150,20 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
 })
 
 test('canceling calibration restores live preview without arming tracking or sending Strict reminders', async t => {
-  const {context, page, button, toggle} = await openWorkspace(t, '--use-fake-ui-for-media-stream')
+  const {context, page, button, toggle, noFace, setMissingDelay} = await openWorkspace(t, '--use-fake-ui-for-media-stream')
   const detector = page.locator('iframe[src$="detector.html"]')
   await button('Strict').click()
+  await setMissingDelay(2)
   await button('Start preview').click()
-  await page.getByText('No face detected', {exact:true}).waitFor()
+  await noFace.waitFor()
   const dialog = await startCalibration(page)
   await dialog.getByRole('heading', {name:'Face your main screen'}).waitFor()
   assert.equal(await detector.count(), 1)
   await dialog.getByRole('button', {name:'Cancel', exact:true}).click()
   await dialog.waitFor({state:'hidden'})
-  await page.getByText('No face detected', {exact:true}).waitFor()
-  // A missing face would normally trigger a Strict alert after three seconds.
-  await page.waitForTimeout(4000)
+  await noFace.waitFor()
+  // Stay in preview past the configured missing-face delay.
+  await page.waitForTimeout(3000)
   assert.equal(await detector.count(), 1)
   assert.equal(await page.locator('.camera-reminder, .camera-stats').count(), 0)
   assert.equal(context.pages().filter(p => p.url().endsWith('/reminder.html')).length, 0)
@@ -253,7 +262,7 @@ test('calibration stays with the camera while sensitivity and notes preferences 
 
 test('camera runs bundled MediaPipe on simulated video, reminds in another tab and releases capture',
   {timeout: 90_000}, async t => {
-    const {context, page, toggle, button, video} = await openWorkspace(t, '--use-fake-ui-for-media-stream')
+    const {context, page, toggle, button, video, noFace, setMissingDelay} = await openWorkspace(t, '--use-fake-ui-for-media-stream')
     const track = () => video.evaluateHandle(v => v.srcObject.getVideoTracks()[0])
     async function checkStopped(handle) {
       await video.waitFor({state: 'detached'})
@@ -262,10 +271,11 @@ test('camera runs bundled MediaPipe on simulated video, reminds in another tab a
       await handle.dispose()
     }
 
+    await setMissingDelay(7)
     await toggle.click()
     assert.equal(await video.count(), 0)
     await button('Start focus').click()
-    await page.getByText('No face detected').waitFor()
+    await noFace.waitFor()
     await page.locator('iframe[src$="detector.html"]').waitFor({state:'attached'})
     const detector = page.frame({url:/\/detector\.html$/})
     // The detector must never inherit the workspace's HTTPS access, even for
@@ -286,7 +296,7 @@ test('camera runs bundled MediaPipe on simulated video, reminds in another tab a
     await waitForExtension(page, async () => (await chrome.storage.local.get('timer')).timer.stats.away === 1,
       {polling: 250, timeout: 25_000})
     await page.bringToFront()
-    await page.getByText('Away for 10 seconds.').waitFor()
+    await page.locator('.camera-reminder').filter({hasText:'No face detected'}).waitFor()
     await button('Dismiss reminder').click()
     await button('Pause').click()
     await checkStopped(fakeTrack)

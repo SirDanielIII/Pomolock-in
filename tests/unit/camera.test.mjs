@@ -31,18 +31,30 @@ test('camera position uses the nose in both axes and distinguishes a missing fac
   assert.equal(sample(face(), 800).percent, 25)
 })
 
-test('one reminder per continuous ten-second absence, reset after returning', () => {
-  const sample = createTracker()
-  const away = face({x:.9})
-  for (let i = 0; i < 10_000; i += 1000) assert.equal(sample(missing, i).notify, false)
-  assert.equal(sample(away, 10_000).notify, true)
-  assert.equal(sample(missing, 11_000).notify, false)
-  assert.equal(sample(missing, 12_000).awaySeconds, 12)
-  assert.equal(sample(face(), 13_000).awaySeconds, 0)
-  for (let i = 14_000; i < 24_000; i += 1000) assert.equal(sample(away, i).notify, false)
-  const second = sample(away, 24_000)
-  assert.equal(second.notify, true)
-  assert.equal(second.reminders, 2)
+test('all modes require 30 seconds without a face or 10 seconds visibly looking away', () => {
+  for (const sensitivity of ['relaxed', 'balanced', 'strict']) {
+    const track = createTracker()
+    const sample = (frame, t) => track(frame, t * 1000, {sensitivity, handwritten:false})
+    const away = face({x:.9})
+    for (let t = 0; t < 10; t++) assert.equal(sample(away, t).notify, false)
+    for (let t = 10; t <= 45; t++) {
+      const frame = sample(missing, t)
+      assert.equal(frame.awaySeconds, t - 10)
+      assert.equal(frame.notify, t === 40)
+      assert.equal(frame.alert, t >= 40 ? 'missing' : undefined)
+    }
+    // The same uninterrupted absence only sends one popup, even as the face reappears.
+    for (let t = 46; t <= 58; t++) assert.equal(sample(away, t).reminders, 1)
+    assert.equal(sample(face(), 59).alert, undefined)
+    for (let t = 60; t < 89; t++) assert.equal(sample(missing, t).notify, false)
+    for (let t = 89; t <= 101; t++) {
+      const frame = sample(away, t)
+      assert.equal(frame.awaySeconds, t - 89)
+      assert.equal(frame.notify, t === 99)
+      assert.equal(frame.alert, t >= 99 ? 'away' : undefined)
+    }
+    assert.equal(sample(face(), 102).reminders, 2)
+  }
 })
 
 test('brief glances and missing time during sleep do not trigger reminders', () => {
@@ -97,7 +109,7 @@ function eyelids(gap, blink, down, yaw = 0) {
 
 // Horizontal position is a fraction of the visible eye width. Different
 // cameras need not measure the center at exactly half an eye.
-function eyesAt(x, {left = 0, right = 0, gap = .12, blink = .1, down = .09, height = -.16} = {}) {
+function eyesAt(x, {left = 0, right = 0, gap = .12, blink = .1, down = .09, height = -.16, up = 0} = {}) {
   const result = eyelids(gap, blink, down)
   const points = result.faceLandmarks[0]
   for (const i of [473,468]) {
@@ -105,12 +117,88 @@ function eyesAt(x, {left = 0, right = 0, gap = .12, blink = .1, down = .09, heig
     points[i+2] = {y:points[i].y - .04}
     points[i+4] = {y:points[i].y + .04}
   }
-  const scores = {eyeLookOutLeft:left, eyeLookInRight:left, eyeLookOutRight:right, eyeLookInLeft:right}
+  const scores = {eyeLookOutLeft:left, eyeLookInRight:left, eyeLookOutRight:right, eyeLookInLeft:right,
+    eyeLookUpLeft:up, eyeLookUpRight:up}
   for (const [categoryName, score] of Object.entries(scores)) {
     result.faceBlendshapes[0].categories.push({categoryName, score})
   }
   return result
 }
+
+test('default tracking distinguishes a strong level glance from reading either upper corner', () => {
+  for (const sensitivity of ['balanced','strict']) {
+    for (const sign of [-1,1]) {
+      const track = createTracker()
+      const options = {sensitivity, handwritten:false}
+      const center = eyesAt(.48, {up:.1})
+      const side = {[sign > 0 ? 'left' : 'right']:.75}
+      const corner = eyesAt(.48 + sign*.14, {...side, up:.21, height:-.2})
+      const beyond = eyesAt(.48 + sign*.14, {...side, up:.11})
+      const pastCorner = eyesAt(.48 + sign*.18, {...side, up:.22, height:-.2})
+      for (let t = 0; t < 50_000; t += 200) {
+        const frame = t < 2000 ? center : t < 14_000 ? corner : t < 26_000 ? beyond : t < 38_000 ? corner : pastCorner
+        const result = track(frame, t, options)
+        const delay = sensitivity === 'balanced' ? 600 : 400
+        assert.equal(result.notify, t === 24_000 + delay || t === 48_000 + delay)
+        if (t % 12_000 >= 3000) assert.equal(result.status,
+          frame === beyond || frame === pastCorner ? 'Looking sideways' : 'Facing screen')
+      }
+    }
+  }
+})
+
+test('a low upward score needs wider lids and both irises raised to clear the top edge', () => {
+  const rest = eyesAt(.5, {up:.1})
+  const top = eyesAt(.5, {up:.21, gap:.13, height:-.22})
+  const above = eyesAt(.5, {up:.21, gap:.16, height:-.22})
+  const noisy = eyesAt(.5, {up:.21, gap:.16, height:-.22})
+  for (const index of [468,470,472]) noisy.faceLandmarks[0][index].y += .004
+  for (const sensitivity of ['balanced','strict']) {
+    const track = createTracker()
+    let time = 0
+    for (const frame of [rest,top,noisy,above,top]) {
+      let result
+      for (let i = 0; i < 10; i++) result = track(frame, time += 200, {sensitivity,handwritten:false})
+      assert.equal(result.status, frame === above ? 'Looking up' : 'Facing screen')
+    }
+  }
+})
+
+test('a blink and reopening frame delay reminders until the same gaze resumes', () => {
+  const center = eyesAt(.5, {up:.1})
+  const blink = eyesAt(.5, {gap:.035, blink:.55, down:.4, height:-.04})
+  const above = eyesAt(.5, {up:.21, gap:.16, height:-.22})
+  const side = eyesAt(.65, {left:.76, up:.1})
+  for (const [sensitivity, delay] of [['balanced',600], ['strict',400]]) {
+    for (const away of [above,side]) {
+      for (const next of [center,away,blink]) {
+        const track = createTracker()
+        const read = (frame,t) => track(frame, t, {sensitivity,handwritten:false})
+        const deadline = 12_000 + delay
+        for (let t = 0; t < deadline; t += 200) assert.equal(read(t < 2000 ? center : away,t).notify,false)
+        assert.equal(read(blink,deadline).notify,false)
+        assert.equal(read(center,deadline+200).notify,false)
+        const result = read(next,deadline+400)
+        assert.equal(result.notify, next === away)
+        if (next !== away) assert.equal(result.awaySeconds,0)
+      }
+    }
+  }
+})
+
+test('blink recovery never counts a gap toward dwell or bridges delayed readings', () => {
+  const center = eyesAt(.5)
+  const side = eyesAt(.65, {left:.75})
+  const blink = eyesAt(.5, {gap:.035, blink:.55, down:.4, height:-.04})
+  for (const resume of [2800,3000,3200]) {
+    const track = createTracker()
+    for (let t = 0; t < 2600; t += 200) track(t < 2000 ? center : side,t)
+    assert.equal(track(blink,2600).status,'Facing screen')
+    if (resume >= 3000) assert.equal(track(center,2800).status,'Facing screen')
+    assert.equal(track(side,resume).status,resume <= 3000 ? 'Looking sideways' : 'Facing screen')
+    assert.equal(track(side,resume+600).status,'Looking sideways')
+  }
+})
 
 test('default tracking learns a steady center once and still detects sustained sideways looks', () => {
   for (const sensitivity of ['balanced','strict']) {
@@ -392,14 +480,22 @@ test('only Relaxed uses the side screen calibrations and still flags looking pas
   assert.equal(capture('monitor', main, face({eyes:{eyeLookOutLeft:.8, eyeLookInRight:.8}})), undefined)
 })
 
-test('Strict alerts once after three continuous missing seconds, even when writing, without counting glances or gaps', () => {
-  const options = {sensitivity:'strict', handwritten:true}
+test('custom delays work independently during tracking and ignore camera gaps', () => {
+  const options = {sensitivity:'strict', handwritten:true, reminderDelays:{away:1.5, missing:3}}
   const track = createTracker()
   assert.equal(track(face({pitch:30}), 0, options).status, 'Taking notes')
   assert.equal(track(missing, 200, options).status, 'No face detected')
   assert.equal(track(missing, 2000, options).notify, false)
   track(face(), 2200, options)
-  for (let t = 2400; t < 6000; t += 200) assert.equal(track(face({yaw:45}), t, options).notify, false)
+  const turn = face({yaw:45})
+  assert.equal(track(turn, 2400, options).notify, false)
+  assert.equal(track(turn, 3899, options).notify, false)
+  const glance = track(turn, 3900, options)
+  assert.equal(glance.notify, true)
+  assert.equal(glance.alertAfter, 1.5)
+  options.reminderDelays = {away:10, missing:3}
+  assert.equal(track(turn, 4000, options).alertAfter, 1.5)
+  assert.equal(track(face(), 4200, options).alert, undefined)
   for (let t = 6000; t <= 17_000; t += 200) {
     const result = track(missing, t, options)
     assert.equal(result.notify, t === 9000)
@@ -409,7 +505,7 @@ test('Strict alerts once after three continuous missing seconds, even when writi
   track(missing, 17_400, options)
   assert.equal(track(missing, 22_000, options).notify, false)
   track(missing, 24_000, options)
-  assert.equal(track(missing, 25_000, options).reminders, 2)
+  assert.equal(track(missing, 25_000, options).reminders, 3)
 })
 
 test('eye-only signals require both eyes and a sustained direction, ignoring blinks and camera gaps', () => {
@@ -575,7 +671,7 @@ test('handwritten notes allow downward head or eye movement without counting it 
     }
     assert.ok(sample(face(), 15_200, notes).percent < 5)
   }
-  for (const frame of [missing, face({pitch:32, yaw:42}), face({eyes: left}), face({eyes: closed})]) {
+  for (const frame of [face({pitch:32, yaw:42}), face({eyes: left}), face({eyes: closed})]) {
     const sample = createTracker()
     for (let t = 0; t <= 11_000; t += 200) sample(frame, t, notes)
     assert.equal(sample(frame, 11_200, notes).reminders, 1)

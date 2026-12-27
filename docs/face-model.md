@@ -12,7 +12,9 @@ Without a saved calibration, the tracker uses the center of the frame and a neut
 
 Balanced and Strict can also estimate a temporary eye reference from at least six steady, centered readings spanning one second. They check for open eyes, visible irises and low gaze scores before accepting the median. The reference stays fixed so a sustained glance cannot gradually become the new center. The tracker discards it when the face disappears, the camera stops, a sampling gap exceeds 2.5 seconds, or the mode or calibration changes. Missing iris measurements fall back to the original rules. A saved calibration always takes precedence.
 
-With a temporary reference, a moderate sideways score accompanied by iris movement between 0.04 and 0.16 eye widths can count as reading the screen. A strong sideways score of 0.80 or higher still counts as looking away. The estimate cannot locate the edges as precisely as the nine-point guide.
+With a temporary reference, a moderate sideways score accompanied by iris movement between 0.04 and 0.16 eye widths can count as reading the screen. For a level glance with a score of at least 0.72, the tracker uses a shorter distance of 0.13 eye widths. Diagonal glances keep the wider margin to allow reading tabs near the corners. A sideways score of 0.80 or higher still counts as looking away.
+
+The temporary reference also helps with upward glances. When both irises rise, the lids open wider and the gaze stays near the horizontal center, the tracker can detect a look above the screen even if the absolute upward score is low.
 
 | Sensitivity | Sideways turn | Down | Up | Position tolerance | Strong gaze score | Eye closure score | Sustained eye signal |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -24,10 +26,12 @@ Both eyes must agree. Relaxed uses only strong eye signals so you can glance bet
 
 A downward tilt can make the eyelids appear closed. With a saved reference, Balanced also recognizes a 15° downward tilt when the nose drops by at least 6% of the frame height. The normal 21° threshold still applies when the nose stays level.
 
-The eye filter uses up to three recent readings within 500 ms to reject isolated changes in direction. A single weak reading can recover within 350 ms. A missing face starts its own timer immediately. See the [sampling benchmark](camera-benchmark.md) for the cost and response times of several detector schedules.
+The eye filter uses up to three recent readings within 500 ms to reject isolated changes in direction. A single weak reading can recover within 350 ms. With a temporary reference, a blink during an upward or sideways glance can obscure one more reading as the eyes reopen. The same gaze must resume within 500 ms. The gap adds no time toward confirming the glance, and the tracker waits for fresh evidence before sending a reminder. A missing face starts its own timer immediately. See the [sampling benchmark](camera-benchmark.md) for the cost and response times of several detector schedules.
 
 After a confirmed upward look, the tracker checks for a return relative to the top edge measured on that camera. On-screen readings need to agree for 350 ms. Borderline readings can last up to 1.1 seconds before the tracker treats them as a return. No reminder fires during that interval. A confirmed return resets the away timer. Maximize the workspace on the screen you use when calibrating.
 
-Lighting, glasses and camera placement can affect these estimates. Recalibrate after moving your webcam or adjusting your laptop lid. With handwritten notes enabled, Balanced and Relaxed allow up to 15 seconds out of view after a visible writing motion. Strict alerts after three seconds without a face.
+All sensitivity modes use the same reminder delays. By default, a visible distraction must last 10 continuous seconds and a missing face must last 30 continuous seconds. Switching between them starts a fresh interval. The tracker sends one reminder until focus resumes. **Webcam → Reminder timing** saves both delays in seconds locally in the Chrome profile. Changing a delay applies it to the current interval without restarting the camera.
+
+Lighting, glasses and camera placement can affect these estimates. Recalibrate after moving your webcam or adjusting your laptop lid. With handwritten notes enabled, Balanced and Relaxed can show **Taking notes** for up to 15 seconds after the last visible writing motion. The missing-face timer starts on the first missing frame in all modes. A shorter user-selected delay ends the writing label when the reminder is due.
 
 The [model card](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker) identifies its [Apache License 2.0](../public/models/LICENSE.txt). The [published file](https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/blob/main/face_landmarker.task) has SHA-256 `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff`.
