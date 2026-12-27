@@ -9,11 +9,12 @@ async function openWorkspace(t, options) {
   const {page} = camera
   const noFace = page.locator('.camera-status').getByText('No face detected', {exact:true})
   async function setMissingDelay(seconds) {
-    const webcam = page.locator('#webcam')
-    await webcam.locator('summary').filter({hasText:'Reminder timing'}).click()
-    const input = webcam.getByRole('spinbutton', {name:/No face detected/})
+    await camera.click('Settings')
+    await camera.click('Reminders')
+    const input = page.getByRole('spinbutton', {name:/No face detected/})
     await input.fill(String(seconds))
     await input.blur()
+    await camera.click('Close settings')
   }
   return {...camera, noFace, setMissingDelay}
 }
@@ -239,8 +240,10 @@ test('calibration stays with the camera while sensitivity and notes preferences 
   await page.reload()
   await selected('Strict')
   await notesEnabled.waitFor()
-  assert.equal(await toggle.getAttribute('aria-checked'), 'false')
-  assert.equal(await video.count(), 0)
+  assert.equal(await toggle.getAttribute('aria-checked'), 'true')
+  await button('Stop preview').waitFor()
+  await page.locator('.camera-status').getByText('No face detected', {exact:true}).waitFor()
+  assert.equal(await video.evaluate(v => v.srcObject.active), true)
 })
 
 test('camera runs bundled MediaPipe on simulated video, reminds in another tab and releases capture',

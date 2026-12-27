@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useReducer, useState} from 'react'
 import {watchStorage} from '../shared/storage.ts'
+import {useTabState} from '../shared/useTabState'
 import {disconnectedMessage} from './capture.ts'
 import {readCalibration} from './calibration.ts'
 import type {Reference} from './pose.ts'
@@ -13,7 +14,7 @@ const initialCamera = await chrome.storage.local.get<{calibratedCamera?:CameraCh
 
 export function useCameraSource(onError: (message: string) => void) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
-  const [deviceId, setDeviceId] = useState(initialCamera?.deviceId ?? '')
+  const [deviceId, setDeviceId] = useTabState('cameraDevice', initialCamera?.deviceId ?? '')
   const [defaultCamera, setDefaultCamera] = useState(initialCamera?.deviceId ? undefined : initialCamera?.cameraId)
   const [listError, setListError] = useState(false)
   const [revision, refresh] = useReducer((value: number) => value + 1, 0)
@@ -41,7 +42,7 @@ export function useCameraSource(onError: (message: string) => void) {
       if (!stale) setListError(true)
     })
     return () => { stale = true }
-  }, [deviceId, onError, revision])
+  }, [deviceId, onError, revision, setDeviceId])
 
   const onReady = useCallback((id: string) => {
     // The live track is authoritative if the system default has changed.

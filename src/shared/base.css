@@ -61,6 +61,16 @@
 }
 
 * { box-sizing: border-box; }
+html:has(.workspace) { scrollbar-gutter: stable both-edges; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--field-border);
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--accent); }
 body { margin: 0; font: 15px/1.45 'DM Sans Variable', system-ui, sans-serif; }
 h1, h2, p, dl, dd { margin: 0; }
 h1, h2, .panel-heading, button { display: flex; align-items: center; gap: 9px; }
@@ -69,6 +79,43 @@ h2 { font-size: 18px; letter-spacing: -.6px; }
 h2 svg { color: var(--accent); }
 input, button, select, textarea { font: inherit; color: inherit; }
 input:not([type=checkbox], [type=radio]), select, option, textarea { background-color: var(--field); }
+select:enabled:hover { border-color: var(--accent); }
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  .endpoint select, .camera-controls select, .plan-target select {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  select::picker-icon { color: var(--muted); }
+  select:open::picker-icon { color: var(--accent); transform: rotate(180deg); }
+  ::picker(select) {
+    width: anchor-size(width);
+    max-height: min(45vh, 320px);
+    margin-block: 6px;
+    padding: 5px;
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    box-shadow: 0 6px 22px var(--shadow);
+  }
+  option {
+    padding: 9px 10px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    background-color: transparent;
+  }
+  option:checked { background: var(--mint); color: var(--accent); }
+  option:hover, option:focus-visible { background: var(--hover); }
+  option:focus-visible { outline-offset: -2px; outline-width: 2px; }
+}
 ::placeholder { color: var(--muted); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 [role=alert] { color: var(--danger); }

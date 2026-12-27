@@ -4,6 +4,38 @@ import {readPose} from '../../src/camera/pose.ts'
 import {createTracker} from '../../src/camera/tracking.ts'
 import {face, setIris} from './camera-fixtures.mjs'
 
+test('raising the chin can counter a downward eye score without reversing keyboard glances', () => {
+  for (const pitch of [-10, 9]) {
+    const center = face({pitch, y:.56, gap:.3, down:.12})
+    const keyboard = face({pitch, y:.56, gap:.18, down:.43})
+    const baseline = {...readPose(center), eyes:{
+      closed:readPose(face({pitch, blink:.85})), down:readPose(keyboard),
+      bottom:readPose(face({pitch, gap:.24, down:.20})),
+    }}
+    for (const sensitivity of ['balanced','strict']) {
+      const track = createTracker()
+      const options = {sensitivity, baseline, handwritten:false}
+      let t = 0
+      function hold(frame, expected) {
+        for (let i = 0; i < 8; i++) track(frame, t += 200, options)
+        assert.equal(track(frame, t += 200, options).status, expected)
+      }
+      const raised = {pitch:pitch - 8, y:.50, gap:.37, down:.38}
+      hold(center, 'Facing screen')
+      hold(face(raised), 'Looking up')
+      hold(face({...raised, pitch:pitch - 16, down:.12, gap:.3}), 'Looking up')
+      hold(center, 'Facing screen')
+      hold(keyboard, 'Looking down')
+      hold(face({...raised, gap:.2}), 'Looking down')
+      hold(face({...raised, pitch}), 'Looking down')
+      hold(face({...raised, y:.56}), 'Looking down')
+      hold(face({...raised, yaw:32}), 'Looking sideways')
+      hold(face({...raised, gap:.04, blink:.9}), 'Eyes closed')
+      hold(center, 'Facing screen')
+    }
+  }
+})
+
 // Vary camera pitch and resting eye position while preserving the same
 // movements relative to the screen. The head is still within each run.
 function camera(pitch, scoreOffset, irisOffset) {

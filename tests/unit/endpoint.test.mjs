@@ -127,12 +127,39 @@ test('the AI test accepts distinct sample tasks and rejects duplicate, unrelated
   const fetch = t.mock.method(globalThis, 'fetch', async (_url, options) => {
     const {content, finish_reason = 'stop', refusal, echo} = replies.shift()
     const prompt = JSON.parse(options.body).messages[0].content
+    assert.match(prompt, /exactly two distinct tasks/)
+    assert.match(prompt, /No tools/)
     return Response.json({choices:[{finish_reason, message:{content:echo ? prompt : content, refusal}}]})
   })
   const client = endpointClient(baseUrl, '', signal)
   while (replies.length > 1) await assert.rejects(client.test('local'), /distinct tasks/)
   assert.deepEqual(await client.test('local'), {protocol:'chat/completions', stepCount:2})
   assert.equal(fetch.mock.callCount(), 7)
+})
+
+test('local search agents can return CPython tags inline or in a separate citation list', async t => {
+  mockChrome(t)
+  const tag = 'https://github.com/python/cpython/releases/tag/v3.14.10'
+  const replies = [
+    {choices:[{message:{content:'<think>Compare with 3.14.9</think>\n[Python 3.14.10](' + tag + ')'}}]},
+    {choices:[{message:{content:'3.14.10 [1]', sources:[{url:'https://github.com/python/cpython/tags'}]}}]},
+    {choices:[{message:{content:[{type:'text', text:'Python 3.14.10'}]}}], citations:[tag]},
+  ]
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === baseUrl + '/chat/completions') {
+      assert.match(JSON.parse(options.body).messages[0].content, /GitHub/)
+      return Response.json(replies.shift())
+    }
+    assert.equal(url, 'https://api.github.com/repos/python/cpython/tags?per_page=100')
+    assert.equal(options.headers, undefined)
+    return Response.json(tags)
+  })
+  const client = endpointClient(baseUrl, 'synthetic', signal)
+  while (replies.length) {
+    const proof = await client.testSearch('chat/completions', 'local')
+    assert.deepEqual(proof, {protocol:'chat/completions', source:'github.com', version:'3.14.10'})
+  }
+  assert.equal(fetch.mock.callCount(), 6)
 })
 
 test('a search agent can reject search options and use its own tool on a plain prompt', async t => {
@@ -173,6 +200,8 @@ test('plain links, Markdown and numbered citations are checked against stable CP
     '[Python 3.14.10](' + release + '?utm_source=search)',
     '**Python 3.14.10** [1]\n[1] https://www.python.org/downloads/.',
     'Python v3.14.10\nSource <' + release + '>',
+    'Checking tags, ignoring pre-releases.3.14.10\nhttps://www.python.org/ftp/python/3.14.10/Python-3.14.10.tgz',
+    '3.14.10 https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz',
   ]) {
     const proof = await verifyPythonCitation(answer, signal)
     assert.deepEqual(proof, {source:'www.python.org', version:'3.14.10'})
@@ -201,6 +230,10 @@ test('missing, conflicting and misleading plain citations cannot trigger a looku
     '3.14.10 http://127.0.0.1/downloads/',
     '3.14.10 https://other.test/?redirect=' + release,
     '3.14.10 https://www.python.org/fake/',
+    '3.14.10 https://www.python.org/ftp/python/3.14.10/Python-3.14.9.tgz',
+    '3.14.10 https://github.com/python/cpython/releases/tag/v3.14.9',
+    '3.14.10 https://github.com/someone/cpython/tags',
+    '3.14.10 https://github.com.evil.test/python/cpython/tags',
   ]) await assert.rejects(verifyPythonCitation(answer, signal), /Expected one/)
   assert.equal(fetch.mock.callCount(), 0)
 })

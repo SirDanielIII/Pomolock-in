@@ -1,4 +1,4 @@
-import {useEffect, useEffectEvent, useRef, useState, type RefObject} from 'react'
+import {useEffect, useRef, useState, type RefObject} from 'react'
 import {AudioLines, CircleCheck, RotateCcw, ScanFace, ShieldCheck, X} from 'lucide-react'
 import {useLocalValue} from '../shared/storage'
 import {watchFace} from './capture'
@@ -30,7 +30,7 @@ export default function GuidedSetup({source, options, onApply, onCancel, onError
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const relaxed = options.sensitivity === 'relaxed'
-  const cancel = useEffectEvent(onCancel)
+  const [hidden, setHidden] = useState(document.hidden)
 
   useEffect(() => {
     const el = dialog.current!
@@ -38,10 +38,10 @@ export default function GuidedSetup({source, options, onApply, onCancel, onError
     // Mirror the existing preview. Only its owner starts or stops the camera.
     player.srcObject = source.current?.srcObject ?? null
     el.showModal()
-    function leave() { if (document.hidden) cancel() }
-    document.addEventListener('visibilitychange', leave)
+    function visibility() { setHidden(document.hidden) }
+    document.addEventListener('visibilitychange', visibility)
     return () => {
-      document.removeEventListener('visibilitychange', leave)
+      document.removeEventListener('visibilitychange', visibility)
       audio.current?.close()
       player.srcObject = null
       el.close()
@@ -52,6 +52,12 @@ export default function GuidedSetup({source, options, onApply, onCancel, onError
   useEffect(() => {
     const input = source.current
     if (!running || !run || !input) return
+    // A reminder can cover the guide. Discard only the interrupted measurement.
+    if (hidden) {
+      run.retry()
+      audio.current?.stopCue()
+      return
+    }
     let previous = '', lastStatus = ''
     return watchFace(input, {
       onError,
@@ -73,7 +79,7 @@ export default function GuidedSetup({source, options, onApply, onCancel, onError
         setView(next)
       },
     })
-  }, [run, running, source, onError])
+  }, [run, running, source, onError, hidden])
 
   function start() {
     setFailed(false)

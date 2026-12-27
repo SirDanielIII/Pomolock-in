@@ -102,7 +102,8 @@ export default function EndpointSettings({saved, storage, savedKeyLength, close,
       }
     } catch (err) {
       if (signal.aborted) return
-      const message = err instanceof Error && err.name === 'Error' ? err.message :
+      const message = err instanceof DOMException && err.name === 'TimeoutError'
+        ? 'The server took too long to respond. Try again.' : err instanceof Error && err.name === 'Error' ? err.message :
         'Could not reach this API. Check the server, base URL and supported operations.'
       if (action === 'search') setSearchStatus({passed:false, message:'Search unverified · ' + message})
       else setError(action === 'test' ? 'Model check failed. ' + message : message)
@@ -144,6 +145,7 @@ export default function EndpointSettings({saved, storage, savedKeyLength, close,
   }}>
     <label>Base URL
       <input type="url" value={url} placeholder="http://localhost:11434/v1" required
+        title="The /chat/completions suffix is optional."
         disabled={busy === 'saving'} spellCheck={false} onChange={e => {
           cancel()
           setUrl(e.target.value)
@@ -190,9 +192,8 @@ export default function EndpointSettings({saved, storage, savedKeyLength, close,
       }
     }}>Remove endpoint key</button>}
     <ul className="ai-notes">
-      <li>Paste an HTTP or HTTPS URL, with or without /chat/completions.</li>
-      <li>Loading models sends your key to this server.</li>
-      <li>If there’s only one model, we’ll test it automatically with a sample goal.</li>
+      <li>Loading models sends this server your key.</li>
+      <li>If there’s one model, we test it right away.</li>
       <li>Your provider may charge for requests.</li>
     </ul>
     {busy === 'models' && <p className="ai-check" role="status"><LoaderCircle size={16} aria-hidden/>Loading models…</p>}

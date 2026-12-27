@@ -1,14 +1,15 @@
 import {useCallback, useState} from 'react'
+import {useTabState} from '../shared/useTabState'
 import {isIdle, type TimerState} from '../timer/model'
 
 // Both tracking controls share one opt-in for this tab. Preview is independent.
-export function useCameraControls(timer: TimerState) {
-  const [enabled, setEnabled] = useState(false)
-  const [showPreview, setPreview] = useState(false)
-  const [calibrating, setCalibrating] = useState(false)
+export function useCameraControls(timer: TimerState, ready: boolean) {
+  const [enabled, setEnabled] = useTabState('tracking', false)
+  const [showPreview, setPreview] = useTabState('preview', false)
+  const [calibrating, setCalibrating] = useTabState('calibration', false)
   const preview = showPreview || calibrating
   const [error, setError] = useState('')
-  const canPreview = isIdle(timer)
+  const canPreview = ready && isIdle(timer)
   const tracking = enabled && timer.timerRunning && timer.isWorkPhase
   const status = tracking ? 'Tracking on' : calibrating ? 'Calibrating' : preview ? 'Preview on'
     : enabled ? 'Tracking ready for focus' : 'Webcam off'
@@ -18,7 +19,7 @@ export function useCameraControls(timer: TimerState) {
     setEnabled(false)
     setPreview(false)
     setCalibrating(false)
-  }, [])
+  }, [setEnabled, setPreview, setCalibrating])
 
   function toggleTracking() {
     setError('')
@@ -36,7 +37,7 @@ export function useCameraControls(timer: TimerState) {
     setCalibrating(open)
   }
 
-  if (!canPreview && preview) {
+  if (ready && !canPreview && preview) {
     setPreview(false)
     setCalibrating(false)
   }

@@ -5,7 +5,8 @@ import {providerNames, suggestGoals, type Plan, type Provider} from '../planning
 import {usePlanning, usePlanningRequest} from '../planning/usePlanning'
 import {canUseKey} from '../planning/credentials'
 import {NanoDetails} from '../planning/NanoSettings'
-import type {Goal} from './model'
+import {useTabState} from '../shared/useTabState'
+import {readSavedGoals, type Goal} from './model'
 
 interface PlannerProps {
   draft: string
@@ -17,7 +18,7 @@ interface PlannerProps {
 
 export default function Planner({openPlanningSettings, ...props}: PlannerProps) {
   const preferences = usePlanning()
-  const [selectedId, setSelectedId] = useState<string>()
+  const [selectedId, setSelectedId] = useTabState('goalTarget', '')
   if (!preferences) return <p role="status">Checking planning settings…</p>
   const {provider, geminiStorage, endpoint, endpointStorage} = preferences
   const needsEndpoint = provider === 'openai' && (!endpoint || (endpoint.requiresKey && !canUseKey(endpointStorage)))
@@ -38,34 +39,56 @@ export default function Planner({openPlanningSettings, ...props}: PlannerProps) 
 type SuggestionsProps = Omit<PlannerProps, 'openPlanningSettings'> & {
   provider: Provider
   endpoint?: string
-  selectedId?: string
+  selectedId: string
   onSelect: (id: string) => void
 }
 
 function Suggestions({draft, minutes, goals, onAdd, provider, endpoint, selectedId, onSelect}: SuggestionsProps) {
   const [progress, setProgress] = useState<{title: string; detail: string}>()
-  const [plan, setPlan] = useState<Plan>()
+  const [plan, setPlan] = useTabState<Plan | undefined>('suggestions', undefined)
   const [fallback, setFallback] = useState<{input: string | string[]; minutes: number; plan: Plan}>()
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useTabState('suggestionIndex', 0)
   const [saving, setSaving] = useState(false)
   const request = usePlanningRequest()
+  const draftText = draft.trim()
+  const unfinished = goals.filter(goal => !goal.completed)
+  const selected = unfinished.find(goal => goal.id === selectedId)
+    ?? (draftText ? undefined : unfinished[0])
+  const target = selected?.text ?? draftText
+
+  async function planningInput(next: boolean) {
+    if (!next && !selected) return draftText
+    const saved = await readSavedGoals()
+    if (next) return saved.map(goal => goal.text)
+    return saved.find(goal => goal.id === selected?.id && !goal.completed)?.text
+  }
 
   function cancel() {
     request.cancel()
     setProgress(undefined)
   }
 
-  async function suggest(input: string | string[], using = provider, duration = minutes, allowDownload = false) {
+  async function suggest(action: 'breakdown' | 'next' | 'retry') {
+    const retry = action === 'retry' ? fallback : undefined
+    const next = retry ? Array.isArray(retry.input) : action === 'next'
+    const duration = retry?.minutes ?? minutes
     setFallback(undefined)
     setPlan(undefined)
     const signal = request.start()
-    const title = Array.isArray(input) ? 'Generating next step…' : 'Generating steps…'
+    const title = next ? 'Generating next step…' : 'Generating steps…'
     function report(detail: string) {
       if (!signal.aborted) setProgress({title, detail})
     }
     report('Preparing suggestions…')
     try {
-      const result = await suggestGoals(input, duration, signal, report, using, allowDownload)
+      const input = retry?.input ?? await planningInput(next)
+      if (signal.aborted) return
+      if (!input?.length) {
+        setPlan({steps:[], notice:next ? 'Add a goal to get a next step.' : 'That goal is no longer open. Choose another goal.'})
+        return
+      }
+      const result = await suggestGoals(input, duration, signal, report, retry ? 'nano' : provider,
+        !!retry && retry.plan.offerNano !== 'available')
       if (signal.aborted) return
       setIndex(0)
       if (result.offerNano) setFallback({input, minutes:duration, plan:result})
@@ -85,7 +108,7 @@ function Suggestions({draft, minutes, goals, onAdd, provider, endpoint, selected
       <strong>Use Gemini Nano for this request?</strong>
       <NanoDetails state={state}/>
       <div className="plan-actions">
-        <button className="primary" onClick={() => suggest(fallback.input, 'nano', fallback.minutes, download)}>
+        <button className="primary" onClick={() => suggest('retry')}>
           {download ? 'Download and use Gemini Nano' : 'Use Gemini Nano'}
         </button>
         <button className="secondary" onClick={() => setFallback(undefined)}>Cancel</button>
@@ -112,10 +135,6 @@ function Suggestions({draft, minutes, goals, onAdd, provider, endpoint, selected
     </>
   }
 
-  const draftText = draft.trim()
-  const selected = goals.find(goal => goal.id === selectedId)
-    ?? (draftText ? undefined : goals.find(goal => !goal.completed))
-  const target = selected?.text ?? draftText
   return <>
     {plan?.notice && <p role="alert">{plan.notice}</p>}
     <div role="status" aria-atomic="true" className="goal-progress">
@@ -125,18 +144,15 @@ function Suggestions({draft, minutes, goals, onAdd, provider, endpoint, selected
       </>}
     </div>
     {progress ? <button className="secondary" onClick={cancel}>Cancel</button> : <>
-      {draftText || goals.length ? <label className="plan-target">Goal to break down
+      {target ? <label className="plan-target">Goal to break down
         <select value={selected?.id ?? ''} title={target} onChange={event => onSelect(event.target.value)}>
-          {draftText && <option value="">Draft · {draftText}</option>}
-          {!target && <option value="" disabled>Choose a goal</option>}
-          {goals.map(goal => <option key={goal.id} value={goal.id}>
-            {goal.text}{goal.completed && ' (completed)'}
-          </option>)}
+          {draftText && <option value="">[Draft] {draftText}</option>}
+          {unfinished.map(goal => <option key={goal.id} value={goal.id}>{goal.text}</option>)}
         </select>
       </label> : <p>Type a goal above to break it into steps.</p>}
       <div className="plan-actions">
-        <button className="primary" disabled={!target} onClick={() => suggest(target)}>Break down goal</button>
-        <button className="secondary" disabled={!goals.length} onClick={() => suggest(goals.map(goal => goal.text))}>Suggest next step</button>
+        <button className="primary" disabled={!target} onClick={() => suggest('breakdown')}>Break down goal</button>
+        <button className="secondary" disabled={!goals.length} onClick={() => suggest('next')}>Suggest next step</button>
       </div>
       <small>{provider === 'openai'
         ? 'Your focus duration and selected goal or goal list go to ' + endpoint + '. The server may use external services.'

@@ -147,6 +147,14 @@ function direction(pose: Pose | undefined, eyes: EyeDirection, {sensitivity, bas
   // Rounding when subtracting the calibration angle can put an exact turn just below the cutoff.
   if (Math.abs(yaw) + 1e-9 >= limit.yaw || eyes === 'Looking sideways') return 'Looking sideways'
   if (pitch <= -limit.up) return 'Looking up'
+  // The eye scores are relative to the face. Raising the chin can produce a
+  // downward score even while looking up. Require a rise from the calibrated
+  // nose position and, for small tilts, both lids wider than at rest.
+  if (baseline && sensitivity !== 'relaxed' && pitch <= -6 && y - pose.y >= .04 &&
+      eyes !== 'Eyes closed' && pose.closed < limit.blink) {
+    const widened = pose.leftOpen > baseline.leftOpen * 1.1 && pose.rightOpen > baseline.rightOpen * 1.1
+    if (pitch < -12 || (eyes === 'Looking down' && widened)) return 'Looking up'
+  }
   // Looking at a desk foreshortens both eyelids. For a smaller tilt,
   // require a matching drop from the calibrated nose position as well.
   const dipping = baseline && sensitivity === 'balanced' && pitch >= limits.strict.down && pose.y - y >= .06

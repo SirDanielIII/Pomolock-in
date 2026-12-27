@@ -1,6 +1,7 @@
 import {useRef, useState} from 'react'
 import {GripVertical, ListChecks, Plus, Sparkles, Trash2, X} from 'lucide-react'
 import {useLocalValue} from '../shared/storage'
+import {useTabState} from '../shared/useTabState'
 import {MAX_GOAL_LENGTH, saveGoal, EMPTY_GOALS, type GoalAction} from './model'
 import Planner from './Planner'
 import './goals.css'
@@ -9,9 +10,9 @@ const goalDragType = 'application/x-pomolock-goal'
 
 export default function Goals({ minutes, openPlanningSettings }: { minutes: number; openPlanningSettings: () => void }) {
   const goals = useLocalValue('goals', EMPTY_GOALS)
-  const [draft, setDraft] = useState('')
-  const [editing, setEditing] = useState<string>()
-  const [planning, setPlanning] = useState(false)
+  const [draft, setDraft] = useTabState('goalDraft', '')
+  const [editing, setEditing] = useTabState<{id:string; original:string; value:string} | undefined>('goalEdit', undefined)
+  const [planning, setPlanning] = useTabState('planner', false)
   const [dropTarget, setDropTarget] = useState<string>()
   const [error, setError] = useState('')
   const adding = useRef<HTMLInputElement>(null)
@@ -115,19 +116,22 @@ export default function Goals({ minutes, openPlanningSettings }: { minutes: numb
             </button>
             <input aria-label={text} type="checkbox" checked={completed}
               onChange={() => save({ type: 'toggle', id })} />
-            {editing === id ? (
-              <input type="text" aria-label="Edit goal" defaultValue={text} maxLength={MAX_GOAL_LENGTH}
+            {editing?.id === id ? (
+              <input type="text" aria-label="Edit goal" defaultValue={editing.value} maxLength={MAX_GOAL_LENGTH}
+                onChange={event => setEditing({...editing, value:event.target.value})}
                 autoFocus onFocus={event => event.target.select()}
                 onBlur={event => {
-                  if (event.target.value !== text) void save({ type: 'edit', id, text: event.target.value })
+                  // An untouched editor must not undo a rename from another tab.
+                  const value = event.target.value.trim()
+                  if (value && value !== editing.original) void save({ type: 'edit', id, text: value })
                   setEditing(undefined)
                 }}
                 onKeyDown={event => {
-                  if (event.key === 'Escape') event.currentTarget.value = text
+                  if (event.key === 'Escape') event.currentTarget.value = editing.original
                   if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
                 }} />
             ) : (
-              <button className="goal-text" title="Edit goal" aria-label={`Edit ${text}`} onClick={() => setEditing(id)}>
+              <button className="goal-text" title="Edit goal" aria-label={`Edit ${text}`} onClick={() => setEditing({id, original:text, value:text})}>
                 {text}
               </button>
             )}

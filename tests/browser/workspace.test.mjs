@@ -3,6 +3,38 @@ import test from 'node:test'
 import {allowedPresets} from '../../src/sites/presets.ts'
 import {launchExtension} from './fixtures/extension.mjs'
 
+test('reload resumes only the current workspace and a long list keeps all columns in place', async t => {
+  const {open} = await launchExtension(t)
+  const page = await open('workspace.html')
+  const click = name => page.getByRole('button', {name, exact:true}).click()
+  await page.setViewportSize({width:1280, height:810})
+  await page.getByText('Start with one small goal').waitFor()
+  const columns = () => page.evaluate(() => ['.goals','#webcam','.guard']
+    .map(selector => document.querySelector(selector).getBoundingClientRect().left))
+  const before = await columns()
+  await page.evaluate(() => chrome.storage.local.set({
+    goals:Array.from({length:30}, (_, i) => ({id:String(i), text:'Exercise ' + i, completed:false})),
+  }))
+  await page.getByText('0/30').waitFor()
+  assert.deepEqual(await columns(), before)
+  assert.ok(await page.locator('.goals-list').evaluate(el => el.scrollHeight > el.clientHeight))
+  await page.getByLabel('New goal').fill('Project outline')
+  await click('Plan with AI')
+  await page.getByText('Manage sites').click()
+  await click('Settings')
+  await page.getByLabel('Focus (min)').fill('7.5')
+  await page.reload()
+  assert.equal(await page.getByLabel('Focus (min)').inputValue(), '7.5')
+  await click('Close settings')
+  await page.getByLabel('Always allow').waitFor()
+  await page.getByRole('button', {name:'Close planner'}).waitFor()
+  assert.equal(await page.getByLabel('New goal').inputValue(), 'Project outline')
+  const other = await open('workspace.html')
+  await other.getByText('0/30').waitFor()
+  assert.equal(await other.getByLabel('New goal').inputValue(), '')
+  assert.equal(await other.locator('dialog, details[open], .goal-plan').count(), 0)
+})
+
 test('site reminders start off and save presets and typed changes automatically', async t => {
   const {open} = await launchExtension(t)
   const page = await open('workspace.html')
@@ -25,7 +57,7 @@ test('site reminders start off and save presets and typed changes automatically'
   await button('Streaming').click()
   assert.ok(await blocked.isVisible())
   await page.reload()
-  await page.getByText('Manage sites').click()
+  await blocked.waitFor()
   await page.getByRole('button', {name:'Streaming', pressed:true}).waitFor()
   assert.equal(await reminders.getAttribute('aria-checked'), 'true')
   assert.match(await blocked.inputValue(), /youtube\.com/)
@@ -36,7 +68,7 @@ test('site reminders start off and save presets and typed changes automatically'
   await allowed.fill('work.news.example')
   await checkGoals.check()
   await page.reload()
-  await page.getByText('Manage sites').click()
+  await blocked.waitFor()
   assert.equal(await blocked.inputValue(), 'news.example, video.example')
   assert.equal(await allowed.inputValue(), 'work.news.example')
   assert.equal(await checkGoals.isChecked(), true)
@@ -69,7 +101,6 @@ test('webcam, planning and site editing can expand together, preserving the time
   assert.deepEqual(await positions(),before)
   await click('Start preview')
   await page.locator('.camera-status').getByText('No face detected', {exact:true}).waitFor()
-  await page.locator('#webcam summary').filter({hasText:'Reminder timing'}).click()
   for (const width of [360, 760, 761, 915, 1023, 1024, 1280]) {
     await page.setViewportSize({width,height:720})
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(width))
@@ -104,7 +135,7 @@ test('webcam, planning and site editing can expand together, preserving the time
     assert.ok(merged.includes(domain), domain)
   }
   await page.reload()
-  await page.getByText('Manage sites').click()
+  await blocked.waitFor()
   assert.equal(await blocked.inputValue(), merged.join(', '))
   assert.equal(await page.getByRole('textbox', {name:'Always allow'}).inputValue(), 'music.youtube.com')
   await click('Remove all defaults')
@@ -130,7 +161,7 @@ test('upgrading clears the old suite defaults and keeps explicit opt-ins after r
   }
   assert.equal(await allowed.inputValue(), previous)
   await page.reload()
-  await page.getByText('Manage sites').click()
+  await allowed.waitFor()
   for (const name of ['Google Workspace', 'Microsoft 365']) {
     await page.getByRole('button', {name, pressed:true}).waitFor()
   }

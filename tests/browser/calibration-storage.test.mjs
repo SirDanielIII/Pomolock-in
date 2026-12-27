@@ -75,6 +75,7 @@ test('calibration survives reload, cancellation and browser restart until reset'
   await button('Calibrate').waitFor()
   await status('Off center')
 
+  await button('Stop preview').click()
   await page.reload()
   await button('Calibrate').waitFor()
   await installOffsetCamera(page)

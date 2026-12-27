@@ -1,4 +1,5 @@
-import {StrictMode, useState, type ComponentType, type ReactNode} from 'react'
+import {StrictMode, type ComponentType, type ReactNode} from 'react'
+import {useTabState} from '../shared/useTabState'
 import {createRoot} from 'react-dom/client'
 import {Moon, Settings2, Sun, Video, VideoOff, Volume2, VolumeX} from 'lucide-react'
 import {useCameraControls, type CameraControls} from '../camera/useCameraControls'
@@ -43,8 +44,8 @@ function showWebcam() {
 
 function App({view, Page}: AppProps) {
   const controller = useTimer()
-  const [settings, setSettings] = useState<SettingsPage>()
-  const camera = useCameraControls(controller.timer)
+  const [settings, setSettings] = useTabState<SettingsPage | undefined>('settings', undefined)
+  const camera = useCameraControls(controller.timer, controller.ready)
   const webcamOff = !camera.enabled && !camera.preview
   const muted = useLocalValue('muted', false)
   const soundLabel = muted ? 'Unmute sounds' : 'Mute sounds'
@@ -74,6 +75,7 @@ function App({view, Page}: AppProps) {
     </header>
     <main><Page timer={controller.timer} controls={controls} openPlanningSettings={() => setSettings('planning')}
       camera={camera}/></main>
-    {settings && <Settings controller={controller} page={settings} onChange={setSettings}/>}
+    {settings && (controller.ready || controller.error) &&
+      <Settings controller={controller} page={settings} onChange={setSettings}/>}
   </div>
 }

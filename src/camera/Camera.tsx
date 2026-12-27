@@ -1,11 +1,11 @@
 import {Check, Play, RefreshCw, ScanFace, ShieldCheck, Square, Video} from 'lucide-react'
 import {useLocalPreference} from '../shared/storage.ts'
 import {screenPoints} from './pose.ts'
-import {defaultReminderDelays, validDelay, type Sensitivity} from './tracking.ts'
+import type {Sensitivity} from './tracking.ts'
 import {useCameraSource} from './useCameraSource.ts'
 import type {CameraControls} from './useCameraControls.ts'
 import Preview from './Preview.tsx'
-import ReminderTiming from './ReminderTiming.tsx'
+import {useReminderDelays} from './ReminderTiming.tsx'
 import './camera.css'
 
 const descriptions: Record<Sensitivity, string> = {
@@ -20,11 +20,7 @@ export default function Camera({enabled, tracking, toggleTracking, canPreview, p
   const [saved, setSensitivity] = useLocalPreference<Sensitivity>('cameraSensitivity', 'balanced')
   const sensitivity = saved === 'strict' || saved === 'relaxed' ? saved : 'balanced'
   const [handwritten, setHandwritten] = useLocalPreference('handwrittenNotes', false)
-  const [delays, setDelays] = useLocalPreference('cameraReminderDelays', defaultReminderDelays)
-  const reminderDelays = {
-    away: validDelay(delays?.away) ? delays.away : defaultReminderDelays.away,
-    missing: validDelay(delays?.missing) ? delays.missing : defaultReminderDelays.missing,
-  }
+  const [reminderDelays] = useReminderDelays()
   const screens = 1 + (baseline?.monitors?.length ?? 0)
 
   return (
@@ -117,7 +113,6 @@ export default function Camera({enabled, tracking, toggleTracking, canPreview, p
           Handwritten notes
           <span>Allow looking down</span>
         </label>
-        <ReminderTiming delays={reminderDelays} onChange={setDelays}/>
       </div>
       <div className="camera-privacy">
         <ShieldCheck size={16} /> Video stays on this device. Keep this tab open.

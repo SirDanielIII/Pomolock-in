@@ -44,12 +44,17 @@ test('camera reminders, site pauses and goal mismatches show a dismissible windo
   await page.getByRole('textbox', {name:'Always allow'}).fill('music.youtube.com')
   await page.getByRole('switch', {name:'Site reminders'}).click()
   await send('start')
+  await page.getByRole('button', {name:'Settings'}).click()
+  await page.getByRole('button', {name:'Reminders', exact:true}).click()
   const away = popup()
   await send('away')
   const alert = await away
   await alert.getByRole('heading', {name:'Still there?'}).waitFor()
   // Closing on keydown destroys the popup before a keyup can be delivered.
   await Promise.all([alert.waitForEvent('close'), alert.keyboard.down('Escape')])
+  await page.getByRole('button', {name:'Reminders', pressed:true}).waitFor()
+  await page.getByRole('button', {name:'Close settings'}).click()
+  await page.locator('.guard details[open]').waitFor()
 
   const site = await context.newPage()
   const check = popup()

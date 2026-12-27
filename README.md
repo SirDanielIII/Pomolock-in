@@ -25,11 +25,11 @@ The timer and goals work without an account, a server, or an AI key.
 <table>
 <tr>
 <td width="37%" valign="top">
-<img src="docs/screenshots/popup.png" alt="The toolbar timer with pause, stop, skip, presets and the first unfinished goal" width="320">
+<img src="docs/screenshots/popup.png" alt="The toolbar timer with pause, stop, skip, presets and a goal" width="320">
 </td>
 <td valign="top">
 
-**Pick one task.** Add your goals in the workspace. The first unfinished goal appears in the popup. Click a goal to edit it, or drag it to the top of the list. You can also select its handle and use the up and down arrow keys.
+**Pick one task.** Add your goals in the workspace. The popup shows the three oldest unfinished goals. Check one off to see the next. In the workspace, click a goal to edit it, drag it to reorder it, or select its handle and use the up and down arrow keys. Reordering the workspace keeps the popup in creation order.
 
 **Find your rhythm.** The default is three rounds of 40 minutes of focus and a 10-minute break. For a shorter session, try the 20 / 5 preset. Choose **Customize** to set your own pace.
 
@@ -51,13 +51,13 @@ Webcam tracking and site reminders are both optional and start turned off. You c
 
 ### Webcam reminders
 
-Choose a camera in the workspace and select **Start preview** to check your position. Preview shows a live estimate of where you’re looking and never sends reminders. You can start a session without calibrating.
+Choose a camera in the workspace and select **Start preview** to check your position. Preview shows a live estimate of where you’re looking and never sends reminders. Refreshing the same workspace tab restores open panels, goal drafts and an active preview. If you refresh during calibration, the guide reopens at the start. You can start a session without calibrating.
 
 Use **Webcam** in the top bar or **Tracking** in the panel to enable reminders. Keep the workspace open during focus. The camera turns off when you pause, take a break, stop the session or close the workspace.
 
 By default, you’ll get a pop-up after **10 seconds looking away** or **30 seconds without a face in view**. Each delay starts from zero when the camera switches between the two. You’ll get one reminder until you return to the screen. The focus timer keeps running.
 
-Open **Webcam → Reminder timing** to change either delay in seconds. Press Enter or leave the field to save. Your settings apply to all three sensitivity modes and stay in this Chrome profile. **Reset to defaults** restores just these two delays.
+Open **Settings → Reminders** in the workspace or popup to change either delay in seconds. Press Enter or leave the field to save. Your settings apply to all three sensitivity modes and stay in this Chrome profile. **Reset to defaults** restores just these two delays.
 
 | Sensitivity | Best for |
 | --- | --- |
@@ -90,21 +90,21 @@ Your calibration stays in this Chrome profile for the selected camera. Use **Rec
 
 ## Plan with AI
 
-If a goal feels too big for one Pomodoro, open **Plan with AI** in the workspace. Pick a saved goal or your current draft under **Goal to break down**, then choose **Break down goal**. To get a suggestion based on your whole list, choose **Suggest next step**. Both use your focus time. You can cancel while the model is working or add and skip suggestions as you review them.
+If a goal feels too big for one Pomodoro, open **Plan with AI** in the workspace. Pick an unfinished goal or your current **[Draft]** under **Goal to break down**, then choose **Break down goal**. To get a suggestion based on your whole list, choose **Suggest next step**. Both use your focus time. You can cancel while the model is working or add and skip suggestions as you review them.
 
 The planner shows your current provider. Select **Change provider** beside its name to switch models or update a key. You can also get there from **Settings → AI planning**.
 
 | Provider | Setup |
 | --- | --- |
-| Gemini API (default) | Enter your own [Gemini key](https://aistudio.google.com/apikey). Pomolock-in waits 1.5 seconds after you stop typing, then sends Google a sample goal to check your key. Usage limits and charges may apply. |
+| Gemini API (default) | Enter your own [Gemini key](https://aistudio.google.com/apikey). Pomolock-in sends Google a sample goal immediately after you paste a key or 1.5 seconds after you stop typing. Usage limits and charges may apply. |
 | Gemini Nano | Select Nano to see whether it’s downloaded, downloading, available to download, or unavailable. If needed, choose **Download and test Gemini Nano** to let Chrome start the download. |
 | OpenAI-compatible | Enter a trusted HTTP or HTTPS URL and an optional key. Select **Load models**. |
 
-The planner automatically checks new models with a sample presentation about solar eclipses. It looks for at least two distinct tasks. Once the check passes, select **Save key** or **Save preference**. A failed check leaves your previous settings in place.
+The planner asks new models for two short tasks to prepare a presentation about solar eclipses. Once the check passes, select **Save key** or **Save preference**. A failed check leaves your previous settings in place.
 
 If a request fails and Chrome supports Nano, you can try it for that request or cancel. Your saved provider stays the same. AI suggestions require a working model.
 
-**Test web search** is optional. It asks the model to find the latest stable Python release and cite its source. For plain-text citations, Pomolock-in checks the answer against current CPython tags. You can still save your settings if the search fails or you cancel it.
+**Test web search** is optional. It asks the model to find the latest stable Python release and cite its source. For models that give plain links to python.org or the official CPython repository on GitHub, Pomolock-in checks the version against current CPython tags. You can still save your settings if the search fails or you cancel it.
 
 <details>
 <summary>Connect a custom server</summary>

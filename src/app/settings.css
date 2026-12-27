@@ -16,7 +16,8 @@ dialog .panel-heading { justify-content: space-between; }
   padding: 4px;
   margin: 12px 0 16px;
 }
-.settings-pages button { flex: 1; padding: 7px; font-size: 14px; border-radius: 9px; }
+.settings-pages button { flex: 1 0 auto; padding: 8px 5px; font-size: 13px; border-radius: 9px; }
+.settings-pages button:hover { background: var(--hover); }
 .settings-pages button[aria-pressed=true] { background: var(--panel); color: var(--accent); box-shadow: 0 1px 4px var(--shadow); }
 
 fieldset { display: grid; gap: 12px; padding: 0; margin: 14px 0; border: none; }
@@ -25,3 +26,18 @@ fieldset input { width: 104px; padding: 9px 12px; border: 1px solid var(--field-
 dialog p { font-size: 13px; color: var(--muted); }
 .reset { color: var(--accent); margin: 14px auto 0; font-size: 14px; }
 .reset:hover { text-decoration: underline; }
+
+.camera-timing h3, .camera-timing label span { display: flex; align-items: center; gap: 8px; }
+.camera-timing h3 { margin: 0 0 8px; font-size: 15px; }
+.camera-timing h3 svg { color: var(--accent); }
+.camera-timing fieldset { min-width: 0; margin-block: 18px; }
+.camera-timing label { flex-wrap: wrap; gap: 4px; font-size: 14px; }
+.camera-timing label span { color: var(--muted); font-size: 13px; }
+.camera-timing input { width: 86px; padding: 8px; color: var(--ink); font-size: 14px; }
+.camera-timing input[aria-invalid=true] { border-color: var(--danger); }
+.camera-timing [role=alert] { margin-top: 4px; color: var(--danger); }
+
+@media (max-width: 360px) {
+  dialog { padding: 16px; }
+  .settings-pages button { font-size: 12px; }
+}

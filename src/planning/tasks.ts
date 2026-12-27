@@ -1,6 +1,5 @@
 import { MAX_GOAL_LENGTH } from '../goals/model.ts'
 
-// Provider setup and real planning use the same prompt and task format.
 export function planningPrompt(input: string | string[], minutes: number) {
   const next = Array.isArray(input)
   return [
@@ -19,7 +18,9 @@ export function parseTasks(answer: string, next = false) {
 }
 
 const sample = 'Prepare a short class presentation about solar eclipses'
-export const samplePrompt = planningPrompt(sample, 20)
+// Keep setup cheap even on slow local models. Two short lines exercise the
+// same parser as a full plan without prompting an agent to research the topic.
+export const samplePrompt = 'Give exactly two distinct tasks, 2–4 words each, one per line. No tools or commentary.\n' + JSON.stringify(sample)
 
 export function validateSample(answer: string) {
   // A successful HTTP response can still be an echo, refusal or unrelated text.

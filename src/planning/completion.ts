@@ -7,7 +7,11 @@ type Part = {
   text?: string
   annotations?: {type?:string; url?:string; url_citation?:{url?:string}}[]
 }
-export type Completion = {
+type References = {
+  citations?: (string | {url?: string})[]
+  sources?: (string | {url?: string})[]
+}
+export type Completion = References & {
   error?: unknown
   status?: string
   output?: {
@@ -18,7 +22,7 @@ export type Completion = {
   }[]
   choices?: {
     finish_reason?: string
-    message?: {content?:string; refusal?:string; annotations?:Part['annotations']}
+    message?: References & {content?:string | Part[]; refusal?:string; annotations?:Part['annotations']}
   }[]
 }
 
@@ -28,12 +32,27 @@ export function answerText(data: Completion, protocol: Protocol) {
     const choice = data.choices?.[0]
     if (choice?.finish_reason && choice.finish_reason !== 'stop') return ''
     const message = choice?.message
-    return !message?.refusal && typeof message?.content === 'string' ? message.content.trim() : ''
+    if (message?.refusal) return ''
+    const content = message?.content
+    const text = Array.isArray(content) ? content.filter(part => part.type === 'text').map(part => part.text).join('\n')
+      : typeof content === 'string' ? content : ''
+    // Some local models include private reasoning before their final answer.
+    return text.trim().replace(/^<think>[\s\S]*?(?:<\/think>|$)/i, '').trim()
   }
   if (data.output?.some(item => item.type === 'message' && item.status && item.status !== 'completed')) return ''
   return data.output?.filter(item => item.type === 'message')
     .flatMap(item => item.content ?? []).filter(part => part.type === 'output_text')
     .map(part => part.text).join('\n').trim() ?? ''
+}
+
+// Some agents supply a separate list of links without tool execution records.
+// Treat these like inline links and independently check the cited release.
+export function citationLinks(data: Completion) {
+  const message = data.choices?.[0]?.message
+  return [data.citations, data.sources, message?.citations, message?.sources]
+    .flatMap(list => Array.isArray(list) ? list : [])
+    .map(item => typeof item === 'string' ? item : item?.url)
+    .filter((url): url is string => typeof url === 'string')
 }
 
 // Do not treat a URL written by the model or an unexecuted tool request as proof.
@@ -57,7 +76,7 @@ export function searchEvidence(data: Completion, protocol: Protocol): SearchProo
     }
   } else {
     for (const note of data.choices?.[0]?.message?.annotations ?? []) {
-      if (note.type === 'url_citation') urls.push(note.url_citation?.url)
+      if (note.type === 'url_citation') urls.push(note.url_citation?.url ?? note.url)
     }
   }
   for (const value of urls) {

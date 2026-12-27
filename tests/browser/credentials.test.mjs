@@ -88,7 +88,7 @@ test('damaged credentials, an endpoint path change and a lost profile key prompt
     request.onerror = () => reject(request.error)
   }))
   await page.reload()
-  await page.getByRole('button', {name:'Plan with AI'}).click()
+  await page.getByRole('button', {name:'Close planner'}).waitFor()
   await password.waitFor()
   assert.equal(await password.inputValue(), '')
   await page.getByRole('button', {name:'Remove endpoint key'}).click()

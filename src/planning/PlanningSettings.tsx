@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react'
 import {Check, ExternalLink, KeyRound, LoaderCircle, X} from 'lucide-react'
+import {useTabState} from '../shared/useTabState'
 import {checkGeminiKey, providerNames, type Provider} from './suggestGoals'
 import {usePlanning, type PlanningPreferences} from './usePlanning'
 import EndpointSettings from './EndpointSettings'
@@ -15,13 +16,14 @@ export default function PlanningSettings({close}: {close?: () => void}) {
 
 // Inline setup reuses the planner's storage subscription and decrypted key metadata.
 export function ProviderSettings({preferences, close}: {preferences: PlanningPreferences; close?: () => void}) {
-  const [choice, setChoice] = useState<Provider>()
+  const [choice, setChoice] = useTabState<Provider | undefined>(close ? 'providerChoice' : 'inlineProviderChoice', undefined)
   const [draft, setDraft] = useState<string>()
   const [remember, setRemember] = useState<boolean>()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [check, setCheck] = useState<{error?:string; pending?:boolean}>()
   const [retry, setRetry] = useState(0)
+  const [pasted, setPasted] = useState(false)
   const key = draft?.trim() ?? ''
   const invalid = !!key && !/^[!-~]+$/.test(key)
 
@@ -32,12 +34,12 @@ export function ProviderSettings({preferences, close}: {preferences: PlanningPre
       setCheck({pending:true})
       const message = await checkGeminiKey(key, controller.signal)
       if (!controller.signal.aborted) setCheck({error:message})
-    }, 1_500)
+    }, pasted || retry ? 0 : 1_500)
     return () => {
       clearTimeout(timeout)
       controller.abort()
     }
-  }, [key, invalid, retry])
+  }, [key, invalid, pasted, retry])
 
   const {provider = 'api', geminiStorage} = preferences
   const hasKey = canUseKey(geminiStorage)
@@ -104,8 +106,12 @@ export function ProviderSettings({preferences, close}: {preferences: PlanningPre
       <ApiKeyInput key={geminiStorage}
         label="Gemini API key" value={draft ?? ''} maxLength={512} disabled={pending}
         savedKeyLength={draft === undefined ? preferences.geminiKeyLength : undefined} placeholder="Paste your key"
-        onChange={value => {
-          if (value.trim() !== key) setCheck(undefined)
+        onChange={(value, fromPaste) => {
+          if (value.trim() !== key) {
+            setCheck(undefined)
+            setPasted(fromPaste)
+            setRetry(0)
+          }
           setDraft(value)
           setError('')
         }}/>

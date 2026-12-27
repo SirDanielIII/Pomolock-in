@@ -20,15 +20,13 @@
 #webcam:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 .topbar span { border-left: 1px solid var(--line); margin-left: 15px; padding-left: 18px; color: var(--muted); font-size: 15px; font-weight: 550; }
 
-.popup { width: 376px; background: var(--panel); }
+.popup { width: 376px; background: var(--panel); border-radius: var(--radius); overflow: clip; }
 .popup .timer { border: none; padding: 0 18px 18px; box-shadow: none; }
-.open-workspace, .current-goal {
+.open-workspace {
+  width: 100%;
   padding: 12px 21px;
   border-top: 1px solid var(--line);
   font-size: 14px;
-}
-.open-workspace {
-  width: 100%;
   text-align: left;
   gap: 12px;
   background: var(--soft);
@@ -36,12 +34,37 @@
 .open-workspace small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; }
 .open-workspace svg:last-child { margin-left: auto; }
 .open-workspace:hover { background: var(--mint); }
+.open-workspace:focus-visible { outline-offset: -4px; }
+
+/* Keep up to three rows within Chrome's 600px popup height. */
+.popup:has(.popup-goals) .timer { padding-bottom: 12px; }
+.popup:has(.popup-goals) .controls { margin: 12px 0; }
+.popup:has(.current-goal:nth-child(2)) .landscape {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  align-items: center;
+  justify-content: center;
+  column-gap: 12px;
+  padding-top: 14px;
+  height: 230px;
+}
+.popup:has(.current-goal:nth-child(2)) .digits { order: 1; flex-basis: 100%; }
+.popup:has(.current-goal:nth-child(3)) .landscape { height: 196px; padding-top: 9px; }
+.popup:has(.current-goal:nth-child(3)) .digits { --time-height: 54px; margin-block: 3px; }
+.popup:has(.current-goal:nth-child(3)) .digits.long { font-size: 46px; }
+.popup-goals { padding: 8px 12px 10px; }
 .current-goal {
   display: flex;
   gap: 10px;
   align-items: center;
   cursor: pointer;
+  border-radius: 11px;
+  padding: 0 9px;
+  height: 34px;
+  font-size: 14px;
 }
+.current-goal:hover { background: var(--soft); }
 .current-goal input { margin: 0; width: 17px; height: 17px; flex: none; }
 .current-goal span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
@@ -90,7 +113,7 @@
 .workspace .presets { margin-bottom: 5px; }
 
 .workspace .goals { min-height: 325px; }
-.workspace .goals-list { max-height: min(48vh, 480px); overflow: auto; padding-inline: 3px; margin-inline: -3px; }
+.workspace .goals-list { max-height: min(48vh, 480px); overflow: auto; scrollbar-gutter: stable; padding-inline: 3px; margin-inline: -3px -13px; }
 .summary { border-left: 1px solid var(--line); padding: 12px 0 12px 9%; }
 .summary dl { display: flex; justify-content: space-between; margin-top: 22px; }
 .summary dt { color: var(--muted); font-size: 13px; }

@@ -3,6 +3,7 @@ import {Check, ExternalLink, LoaderCircle, X} from 'lucide-react'
 import {askNano, nanoAvailability, type NanoState} from './nano'
 import {usePlanningRequest} from './usePlanning'
 import {samplePrompt, validateSample} from './tasks'
+import {useTabState} from '../shared/useTabState'
 
 type Props = {
   active: boolean
@@ -46,6 +47,7 @@ export function NanoDetails({state, progress, passed, error}: Partial<NanoCheck>
 
 export default function NanoSettings({active, pending, save}: Props) {
   const [check, setCheck] = useState<NanoCheck>()
+  const [expanded, setExpanded] = useTabState('nanoManagement', false)
   const request = usePlanningRequest()
 
   function checkNano(runTest: boolean, allowDownload = false) {
@@ -90,7 +92,7 @@ export default function NanoSettings({active, pending, save}: Props) {
             check.state === 'downloading' ? 'Finish download and test' : 'Try again'}
         </button>}
     </div>}
-    <details className="nano-management">
+    <details className="nano-management" open={expanded} onToggle={e => setExpanded(e.currentTarget.open)}>
       <summary>Manage Gemini Nano</summary>
       <ul className="ai-notes">
         <li>Switching providers keeps Nano installed.</li>

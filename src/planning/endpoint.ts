@@ -1,6 +1,6 @@
 import {samplePrompt, validateSample} from './tasks.ts'
 import {verifyPythonCitation} from './pythonCitation.ts'
-import {answerText, searchEvidence, type Completion, type Protocol, type SearchProof} from './completion.ts'
+import {answerText, citationLinks, searchEvidence, type Completion, type Protocol, type SearchProof} from './completion.ts'
 import {readEndpointKey} from './credentials.ts'
 
 export type Endpoint = {
@@ -69,7 +69,7 @@ export function endpointClient(baseUrl: string, key: string, signal: AbortSignal
   const base = normalizeBase(baseUrl)
   const headers: Record<string, string> = {Accept:'application/json'}
   if (key) headers.Authorization = 'Bearer ' + key
-  async function request(path:string, body?:object) {
+  async function request(path:string, body?:object, timeout = 45_000) {
     if (!await chrome.permissions.contains(permissionFor(base))) {
       throw new Error('Host permission is missing. Load models again to grant access.')
     }
@@ -77,7 +77,7 @@ export function endpointClient(baseUrl: string, key: string, signal: AbortSignal
       method:body ? 'POST' : 'GET',
       headers:body ? {...headers, 'Content-Type':'application/json'} : headers,
       credentials:'omit', redirect:'error', cache:'no-store', referrerPolicy:'no-referrer',
-      signal:AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
+      signal:AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
       body:body ? JSON.stringify(body) : undefined,
     })
     if (!response.ok) throw new RequestError(response.status)
@@ -96,10 +96,10 @@ export function endpointClient(baseUrl: string, key: string, signal: AbortSignal
     return [...ids].sort()
   }
 
-  function complete(protocol: Protocol, model:string, prompt:string, search = false): Promise<Completion> {
+  function complete(protocol: Protocol, model:string, prompt:string, search = false, timeout?: number): Promise<Completion> {
     return protocol === 'responses'
-      ? request(protocol, {model, input:prompt, store:false, ...(search && {tools:[{type:'web_search'}]})})
-      : request(protocol, {model, messages:[{role:'user', content:prompt}], stream:false, ...(search && {web_search_options:{}})})
+      ? request(protocol, {model, input:prompt, store:false, ...(search && {tools:[{type:'web_search'}]})}, timeout)
+      : request(protocol, {model, messages:[{role:'user', content:prompt}], stream:false, ...(search && {web_search_options:{}})}, timeout)
   }
 
   async function test(model:string): Promise<PlanningProof> {
@@ -118,15 +118,17 @@ export function endpointClient(baseUrl: string, key: string, signal: AbortSignal
   }
 
   async function testSearch(protocol: Protocol, model:string): Promise<SearchProof> {
-    const prompt = 'Search the web for the latest stable Python release. Reply with only its full version number and the official HTTPS release page URL on python.org. Exclude pre-releases and older versions.'
+    const prompt = 'Search the web for the latest stable Python 3 release using python.org/downloads or GitHub python/cpython tags. One source is enough. Ignore pre-releases. Return only two lines: the full version (3.x.y), then the raw HTTPS source URL.'
+    // A tool call and a second model turn can take longer than a normal plan.
+    const searchTimeout = 120_000
     let result: Completion
     try {
-      result = await complete(protocol, model, prompt, true)
+      result = await complete(protocol, model, prompt, true, searchTimeout)
     } catch (error) {
       // Some agents run their own tools and reject explicit search options.
       if (!(error instanceof RequestError) || ![400,422].includes(error.status)) throw error
       signal.throwIfAborted()
-      result = await complete(protocol, model, prompt)
+      result = await complete(protocol, model, prompt, false, searchTimeout)
     }
     try {
       return searchEvidence(result, protocol)
@@ -136,7 +138,7 @@ export function endpointClient(baseUrl: string, key: string, signal: AbortSignal
         item.type === 'web_search_call' && item.status !== 'completed'))) {
         throw new Error('The server returned no completed search answer.')
       }
-      return {protocol, ...await verifyPythonCitation(answer, signal)}
+      return {protocol, ...await verifyPythonCitation(answer, signal, citationLinks(result))}
     }
   }
   return {models, test, testSearch, complete}

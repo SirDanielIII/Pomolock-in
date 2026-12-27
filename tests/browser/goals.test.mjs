@@ -2,6 +2,43 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {launchExtension} from './fixtures/extension.mjs'
 
+test('popup lists the three oldest unfinished goals below the workspace button and refills on completion', async t => {
+  const {open} = await launchExtension(t)
+  const popup = await open('index.html', page => page.setViewportSize({width:376, height:600}))
+  const page = await open('workspace.html')
+  const draft = page.getByLabel('New goal')
+  const goals = popup.getByRole('group', {name:'Unfinished goals'})
+  const popupHeight = () => popup.locator('.popup').evaluate(el => el.getBoundingClientRect().height)
+  const emptyHeight = await popupHeight()
+  assert.ok(await goals.isHidden())
+  const titles = ['Oldest', 'B', 'C', 'D'.repeat(300)]
+  for (const title of titles) {
+    await draft.fill(title)
+    await draft.press('Enter')
+    await page.getByRole('button', {name:'Edit ' + title, exact:true}).waitFor()
+  }
+  await page.getByRole('button', {name:'Reorder Oldest'}).press('ArrowDown')
+  await page.locator('.goals-list li').first().getByText('B', {exact:true}).waitFor()
+  await popup.reload()
+  await goals.getByText('C', {exact:true}).waitFor()
+  assert.deepEqual(await goals.locator('span').allTextContents(), titles.slice(0, 3))
+  const workspace = await popup.getByRole('button', {name:'Open workspace'}).boundingBox()
+  assert.ok((await goals.boundingBox()).y >= workspace.y + workspace.height)
+  await goals.getByRole('checkbox', {name:'B', exact:true}).click()
+  await goals.getByText(titles[3]).waitFor()
+  assert.deepEqual(await goals.locator('span').allTextContents(), [titles[0], titles[2], titles[3]])
+  await page.getByText('1/4', {exact:true}).waitFor()
+  for (const title of [titles[0], titles[2], titles[3]]) {
+    assert.ok(await popup.evaluate(() => document.body.scrollHeight <= 600 && document.body.scrollWidth <= 376))
+    const checkbox = goals.getByRole('checkbox', {name:title, exact:true})
+    await checkbox.click()
+    await checkbox.waitFor({state:'detached'})
+  }
+  await page.getByText('4/4', {exact:true}).waitFor()
+  assert.ok(await goals.isHidden())
+  assert.equal(await popupHeight(), emptyHeight)
+})
+
 test('unavailable Nano leaves planning unconfigured without offering templates', async t => {
   const {open} = await launchExtension(t)
   const page = await open('workspace.html', page =>
@@ -86,13 +123,13 @@ test('workspace saves goals, supports both reorder controls and reviews Nano sug
   await button('Use Gemini Nano').click()
   await button('Save preference').click()
   const picker = panel.getByRole('combobox', {name: 'Goal to break down'})
-  await picker.waitFor()
+  await button('Break down goal').waitFor()
   assert.equal(await page.evaluate(async () => (await chrome.storage.local.get('aiProvider')).aiProvider), 'nano')
   assert.ok(await button('Break down goal').isDisabled())
-  await picker.selectOption({label: 'Research (completed)'})
-  assert.ok(await button('Break down goal').isEnabled())
+  assert.ok(await picker.isHidden())
   await draft.fill('Study chemistry')
-  await picker.selectOption({label: 'Draft · Study chemistry'})
+  assert.deepEqual(await picker.locator('option').allTextContents(), ['[Draft] Study chemistry'])
+  assert.ok(await button('Break down goal').isEnabled())
   await button('Break down goal').click()
   await panel.getByText('Review your notes', {exact:true}).waitFor()
   await button('Skip').click()

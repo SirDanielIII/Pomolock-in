@@ -8,7 +8,7 @@ type Props = {
   savedKeyLength?: number
   maxLength: number
   disabled: boolean
-  onChange: (value: string) => void
+  onChange: (value: string, pasted: boolean) => void
 }
 
 export default function ApiKeyInput({label, value, savedKeyLength, onChange, ...props}: Props) {
@@ -21,10 +21,10 @@ export default function ApiKeyInput({label, value, savedKeyLength, onChange, ...
   const mask = savedKeyLength ? '•'.repeat(savedKeyLength) : ''
   const showActions = !!value.trim() && !mask
 
-  function edit(next: string) {
+  function edit(next: string, pasted = false) {
     if (!next) setVisible(false)
     setCopyStatus(undefined)
-    onChange(next)
+    onChange(next, pasted)
   }
 
   async function copyKey() {
@@ -58,7 +58,7 @@ export default function ApiKeyInput({label, value, savedKeyLength, onChange, ...
         onChange={event => {
           // Even a partial selection replaces the whole saved key.
           const input = event.target.value
-          edit(mask ? input.replaceAll('•', '') : input)
+          edit(mask ? input.replaceAll('•', '') : input, (event.nativeEvent as InputEvent).inputType === 'insertFromPaste')
         }}/>
       {showActions && <div className="api-key-actions">
         <button type="button" className="icon-button" aria-label="Copy API key"

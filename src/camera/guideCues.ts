@@ -101,5 +101,5 @@ export function createGuideCues() {
     void audio?.close().catch(() => {})
   }
 
-  return {say, beep, close}
+  return {say, beep, stopCue, close}
 }

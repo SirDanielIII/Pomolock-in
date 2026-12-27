@@ -83,6 +83,9 @@ test('breaking down a saved goal follows its ID through edits, reordering and pr
   await edit.press('Enter')
   await page.getByRole('button', {name:'Reorder Study the Moon'}).press('ArrowUp')
   await page.getByRole('listitem').first().getByText('Study the Moon').waitFor()
+  await page.reload()
+  await picker.locator('option:checked').filter({hasText:'Study the Moon'}).waitFor({state:'attached'})
+  assert.equal(await draft.inputValue(), 'Draft a speech')
   await click('Change provider')
   await page.getByRole('radio', {name:'Gemini Nano'}).check()
   await click('Save preference')
@@ -101,10 +104,30 @@ test('breaking down a saved goal follows its ID through edits, reordering and pr
   await click('Skip')
   await click('Delete Study the Moon')
   await page.getByRole('button', {name:'Edit Study the Moon'}).waitFor({state:'detached'})
-  assert.equal(await picker.locator('option:checked').innerText(), 'Draft · Draft a speech')
+  assert.equal(await picker.locator('option:checked').innerText(), '[Draft] Draft a speech')
   await draft.fill('')
   assert.equal(await picker.locator('option:checked').innerText(), 'Unrelated example task')
   assert.equal(requests.length, 1)
+})
+
+test('a goal completed while breakdown is queued never reaches the provider', async t => {
+  const {page, click, requests, saveKey} = await openPlanner(t)
+  await saveKey()
+  const picker = page.getByRole('combobox', {name:'Goal to break down'})
+  await picker.selectOption({label:'Unrelated example task'})
+  await page.evaluate(() => new Promise(acquired => {
+    void navigator.locks.request('pomolock-goals', () => new Promise(release => {
+      window.releaseGoalLock = release
+      acquired()
+    }))
+  }))
+  await page.getByRole('checkbox', {name:'Unrelated example task'}).click()
+  await click('Break down goal')
+  await page.getByText('Preparing suggestions…').waitFor()
+  await page.evaluate(() => window.releaseGoalLock())
+  await page.getByText(/That goal is no longer open/).waitFor()
+  assert.deepEqual(await picker.locator('option').allTextContents(), ['[Draft] Study astronomy'])
+  assert.equal(requests.length, 0)
 })
 
 test('planning shows cancellable progress for a breakdown and the next step', {timeout: 30000}, async t => {
@@ -317,6 +340,49 @@ test('a failed replacement check keeps the working Gemini key and offers Nano wi
   assert.ok(await dialog.getByRole('button', {name:'Use Gemini Nano'}).isVisible())
   assert.equal(await page.evaluate(() => window.nanoStarts), 0)
   assert.deepEqual(await page.evaluate(() => chrome.storage.session.get('geminiKey')), {geminiKey:fakeKey})
+})
+
+test('refresh restores the AI provider selection without persisting draft credentials or connection details', async t => {
+  const {page, click, checks, requests} = await openPlanner(t)
+  await click('Change provider')
+  const dialog = page.getByRole('dialog')
+  const radio = dialog.getByRole('radio', {name:'OpenAI-compatible', exact:true})
+  const url = dialog.getByLabel('Base URL', {exact:true})
+  const key = dialog.getByLabel('API key (optional)', {exact:true})
+  const draftURL = 'https://example.test/custom/v1'
+  await radio.check()
+  await url.fill(draftURL)
+  await key.fill(fakeKey)
+  await page.reload()
+  await key.waitFor()
+  assert.ok(await radio.isChecked())
+  assert.equal(await key.inputValue(), '')
+  assert.notEqual(await url.inputValue(), draftURL)
+  const saved = await page.evaluate(async () => JSON.stringify([
+    sessionStorage, await chrome.storage.local.get(null), await chrome.storage.session.get(null),
+  ]))
+  assert.ok(!saved.includes(fakeKey) && !saved.includes(draftURL))
+  assert.equal(checks.length + requests.length, 0)
+})
+
+test('pasting a Gemini key skips the typing delay and sends a single short sample', async t => {
+  const {page, checks} = await openPlanner(t)
+  const input = page.getByLabel('Gemini API key', {exact:true})
+  const now = Date.now()
+  await page.clock.install({time:now})
+  await page.clock.pauseAt(now + 10_000)
+  const sent = page.waitForRequest('https://generativelanguage.googleapis.com/**')
+  await input.evaluate((el, key) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, key)
+    el.dispatchEvent(new InputEvent('input', {inputType:'insertFromPaste', data:key, bubbles:true}))
+  }, fakeKey)
+  await page.clock.runFor(10)
+  const request = await sent
+  assert.match(request.postDataJSON().contents[0].parts[0].text, /exactly two distinct tasks/)
+  await page.clock.runFor(2000)
+  await page.clock.resume()
+  await page.getByText('Gemini API passed the planning check.').waitFor()
+  assert.equal(checks.length, 1)
 })
 
 test('a short typing pause does not check a partial Gemini key', async t => {

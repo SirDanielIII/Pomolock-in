@@ -1,4 +1,5 @@
-import {useRef, useState} from 'react'
+import {useState} from 'react'
+import {useTabState} from '../shared/useTabState'
 import {Check, Plus, ShieldCheck} from 'lucide-react'
 import {defaultRules, resolveRules, setPreset, splitDomains} from './rules'
 import {allowedPresets, defaultSites, sitePresets} from './presets'
@@ -27,7 +28,7 @@ export default function SiteGuard() {
   const saved = resolveRules(useLocalValue('rules', defaultRules))
   const [pending, setPending] = useState<typeof saved>()
   const [error, setError] = useState('')
-  const editor = useRef<HTMLDetailsElement>(null)
+  const [expanded, setExpanded] = useTabState('manageSites', false)
   const rules = pending ?? saved
   const {blocked, allowed, checkGoals} = rules
   const sites = new Set(splitDomains(blocked))
@@ -39,7 +40,7 @@ export default function SiteGuard() {
     const next = {...rules, ...change}
     setPending(next)
     setError('')
-    if (change.enabled && needsSetup && editor.current) editor.current.open = true
+    if (change.enabled && needsSetup) setExpanded(true)
     try {
       await chrome.storage.local.set({rules:next})
     } catch {
@@ -59,7 +60,7 @@ export default function SiteGuard() {
     <p>{rules.enabled && needsSetup
       ? 'Choose a preset, enter sites, or enable goal reminders to get started.'
       : 'During focus, visiting a listed site closes the tab, pauses the timer, and shows a reminder. URL and title checks stay on this device.'}</p>
-    <details ref={editor}>
+    <details open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary>Manage sites</summary>
       <div className="guard-editor">
         <div>
