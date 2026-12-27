@@ -1,12 +1,13 @@
+import assert from 'node:assert/strict'
 import {launchExtension} from './extension.mjs'
 
 // The synthetic camera is mandatory. Sound tests still exercise the Web Audio
 // graph with Chromium output muted, while other tests mute the extension too.
-export async function openCamera(t, {setupDevices, denied = false, sound = false, persistent = false} = {}) {
+export async function openCamera(t, {setupDevices, denied = false, sound = false} = {}) {
   const permission = denied ? '--deny-permission-prompts' : '--use-fake-ui-for-media-stream'
-  const {context, open, errors, restart} = await launchExtension(t, {
+  const {context, open, errors} = await launchExtension(t, {
     args:['--use-fake-device-for-media-stream', permission, '--mute-audio'],
-    timeout:15_000, persistent,
+    timeout:15_000,
   })
   // Fail even on a failed upload or preflight. Never send test data outside the browser.
   await context.route(/^https?:\/\//, route => {
@@ -29,20 +30,35 @@ export async function openCamera(t, {setupDevices, denied = false, sound = false
     await page.evaluate(i => { window.pose = i }, index)
     if (expected) await status(expected)
   }
-  return {context, page, restart, toggle, button, click, video, status, look}
+  // Keep the original track so a silently reopened camera can't pass as a continuous stream.
+  async function cameraTrack() {
+    const track = await page.waitForFunction(() => document.querySelector('.camera-preview video')?.srcObject?.getVideoTracks()[0])
+    return {
+      async assertLive() {
+        assert.ok(await video.evaluate((v, original) =>
+          original.readyState === 'live' && v.srcObject.getVideoTracks()[0] === original, track))
+      },
+      async waitForStop() {
+        await page.waitForFunction(item => item.readyState === 'ended', track)
+        await track.dispose()
+      },
+    }
+  }
+  return {context, page, toggle, button, click, video, status, look, cameraTrack}
 }
 
 export async function startCalibration(page, screens) {
-  await page.getByRole('button', {name:'Calibrate', exact:true}).click()
+  await page.getByRole('button', {name:/^(re)?calibrate$/i}).click()
   const dialog = page.getByRole('dialog', {name:'Webcam Calibration'})
   if (screens) await dialog.getByRole('radio', {name:screens + ' screens', exact:true}).check()
   await dialog.getByRole('button', {name:'Start calibration'}).click()
   return dialog
 }
 
-export async function finishEarly(dialog) {
+export async function finishEarly(dialog, action = 'Use calibration') {
   await dialog.getByRole('button', {name:'Finish early'}).click()
-  await dialog.getByRole('button', {name:'Use calibration'}).click()
+  await dialog.getByRole('button', {name:'Use calibration'}).waitFor()
+  await dialog.getByRole('button', {name:action, exact:true}).click()
   await dialog.waitFor({state:'hidden'})
 }
 

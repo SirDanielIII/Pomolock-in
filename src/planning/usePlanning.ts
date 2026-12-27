@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
 import {providerNames, type Provider} from './suggestGoals'
-import type {Endpoint} from './endpoint'
+import type {Endpoint} from './endpoint/client'
 import {readKey, type KeyStatus} from './credentials'
 
 // Each form owns one request. Cancel stale results when a new choice replaces
@@ -18,6 +18,8 @@ export function usePlanningRequest() {
 }
 
 export type PlanningPreferences = {
+  // Remask revealed keys when another view changes the saved credentials.
+  revision?: number
   provider?:Provider; geminiStorage?:KeyStatus; geminiKeyLength?:number
   endpoint?:Endpoint; endpointStorage?:KeyStatus; endpointKeyLength?:number
 }
@@ -38,6 +40,7 @@ export function usePlanning() {
         // A retired provider needs a new choice, even if a cloud key is still saved.
         const provider = local.aiProvider ?? 'api'
         if (revision === current) setPreferences({
+          revision: current,
           provider: Object.hasOwn(providerNames, provider) ? provider : undefined,
           geminiStorage: gemini?.storage,
           geminiKeyLength: gemini?.value?.length,

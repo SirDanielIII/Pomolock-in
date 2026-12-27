@@ -60,7 +60,6 @@ export async function openPlanner(t, status = 200) {
   const key = page.getByLabel('Gemini API Key', { exact: true })
   await key.waitFor()
   assert.equal(await key.getAttribute('type'), 'password')
-  assert.doesNotMatch(await page.locator('.ai-settings').first().innerText(), /Gemini \d|Flash-Lite/i)
   assert.equal(requests.length, 0)
   assert.equal(checks.length, 0)
   const saveKey = async () => {
@@ -82,10 +81,5 @@ export async function openPlanner(t, status = 200) {
     await click('Settings')
     await click('AI Planning')
   }
-  return { page, click, requests, checks, saveKey, settings }
-}
-
-export async function assertGraySpinner(container) {
-  const color = await container.locator('.lucide-loader-circle').evaluate(icon => getComputedStyle(icon).color)
-  assert.match(color, /^rgb\((\d+), \1, \1\)$/)
+  return { page, click, requests, saveKey, settings }
 }

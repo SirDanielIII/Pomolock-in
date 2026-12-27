@@ -1,10 +1,10 @@
 import {useState} from 'react'
 import {ArrowLeftRight, Check, LoaderCircle} from 'lucide-react'
-import {ProviderSettings} from '../planning/PlanningSettings'
+import {ProviderSettings} from '../planning/settings/PlanningSettings'
 import {providerNames, suggestGoals, type Plan, type Provider} from '../planning/suggestGoals'
 import {usePlanning, usePlanningRequest} from '../planning/usePlanning'
 import {canUseKey} from '../planning/credentials'
-import {NanoDetails} from '../planning/NanoSettings'
+import {NanoDetails} from '../planning/settings/NanoSettings'
 import {useTabState} from '../shared/useTabState'
 import {readSavedGoals, type Goal} from './model'
 

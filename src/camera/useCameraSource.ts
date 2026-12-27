@@ -2,8 +2,8 @@ import {useCallback, useEffect, useReducer, useState} from 'react'
 import {watchStorage} from '../shared/storage.ts'
 import {useTabState} from '../shared/useTabState'
 import {disconnectedMessage} from './capture.ts'
-import {readCalibration} from './calibration.ts'
-import type {Reference} from './pose.ts'
+import {readCalibration} from './tracking/calibration.ts'
+import type {Reference} from './tracking/pose.ts'
 
 // The selected input may be "Default camera". Remember the physical ID we
 // saw at calibration so the workspace can show its status without opening it.

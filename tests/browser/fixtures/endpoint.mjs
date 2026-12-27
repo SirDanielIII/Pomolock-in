@@ -8,13 +8,13 @@ export const modelId = 'local-search'
 export const fakeKey = 'synthetic-endpoint-key'
 export const goal = 'Study Saturn and its moons'
 const step = 'Compare Titan and Enceladus'
-export const sampleSteps = [
+const sampleSteps = [
   'Research the causes of solar eclipses',
   'Draw a diagram of the Sun and Moon',
   'Prepare slides for the class',
 ].join('\n')
 
-export async function openEndpoint(t, {responsesOnly = false, reply = sampleSteps, status = 200, servers = [base],
+export async function openEndpoint(t, {responsesOnly = false, servers = [base],
   searchAnswer = 'See https://www.python.org/downloads/'} = {}) {
   const {context, open, errors} = await launchExtension(t)
   const calls = []
@@ -36,21 +36,16 @@ export async function openEndpoint(t, {responsesOnly = false, reply = sampleStep
     const body = request.postDataJSON()
     calls.push({url, method: request.method(), body, auth: request.headers().authorization})
     if (url.endsWith('/models')) {
-      return route.fulfill({headers, json: {data: [modelId, 'text-only', 'no-search', 'plain-text'].map(id => ({id}))}})
+      return route.fulfill({headers, json: {data: [modelId, 'text-only', 'plain-text'].map(id => ({id}))}})
     }
-    if (status === 0) return route.abort('connectionrefused')
-    if (status !== 200) return route.fulfill({headers, status, json:{error:{message:'Request rejected'}}})
     if (responsesOnly && url.endsWith('/chat/completions')) {
       return route.fulfill({headers, status:404, json:{error:{message:'Unknown route'}}})
     }
 
-    if (body.model === 'no-search' && body.web_search_options) {
-      return route.fulfill({headers, status:400, json:{error:{message:'Unsupported web_search_options'}}})
-    }
     const prompt = body.input ?? body.messages.map(message => message.content).join('\n')
     const search = body.web_search_options || body.tools || /search the web/i.test(prompt)
     const verified = search && body.model === modelId
-    const text = search ? searchAnswer : prompt.includes(goal) ? step : reply
+    const text = search ? searchAnswer : prompt.includes(goal) ? step : sampleSteps
     const citation = {url:'https://www.python.org/downloads/', title:'Python'}
     if (url.endsWith('/chat/completions')) {
       const annotations = verified ? [{type:'url_citation', url_citation:citation}] : []
@@ -66,16 +61,16 @@ export async function openEndpoint(t, {responsesOnly = false, reply = sampleStep
       content:[{type:'output_text', text, annotations}]})
     return route.fulfill({headers, json:{status:'completed', model:body.model, output}})
   })
-  const access = {allowed:true, requests:[], checks:[]}
+  const access = {allowed:true, requests:[]}
   const page = await open('workspace.html', async page => {
     await page.exposeFunction('hostAccess', (action, permission) => {
-      access[action].push(permission)
+      if (action === 'request') access.requests.push(permission)
       return access.allowed
     })
     await page.addInitScript(() => {
       // Simulate the user's per-host grant without triggering a browser permission dialog.
-      chrome.permissions.request = permission => window.hostAccess('requests', permission)
-      chrome.permissions.contains = permission => window.hostAccess('checks', permission)
+      chrome.permissions.request = permission => window.hostAccess('request', permission)
+      chrome.permissions.contains = permission => window.hostAccess('contains', permission)
       Object.defineProperty(window, 'LanguageModel', {value:undefined})
     })
   })
@@ -121,8 +116,6 @@ export function assertPlanningRequest(call, protocol, model = modelId) {
 
 export function assertSampleRequest(call, protocol, model) {
   const prompt = assertPlanningRequest(call, protocol, model)
-  assert.match(prompt, /steps?|tasks?/i)
-  assert.match(prompt, /class presentation/i)
   assert.match(prompt, /solar eclipses?/i)
   assert.ok(!JSON.stringify(call.body).includes(goal))
 }

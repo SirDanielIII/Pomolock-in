@@ -1,5 +1,5 @@
 import {useEffect, useRef} from 'react'
-import PlanningSettings from '../planning/PlanningSettings'
+import PlanningSettings from '../planning/settings/PlanningSettings'
 import ReminderTiming from '../camera/ReminderTiming'
 import {useTabState} from '../shared/useTabState'
 import {RotateCcw, X} from 'lucide-react'

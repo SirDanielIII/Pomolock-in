@@ -1,7 +1,7 @@
 import {Bell, RotateCcw} from 'lucide-react'
 import {useLocalPreference} from '../shared/storage'
 import {useTabState} from '../shared/useTabState'
-import {defaultReminderDelays, validDelay} from './tracking.ts'
+import {defaultReminderDelays, validDelay} from './tracking/tracker.ts'
 
 export function useReminderDelays() {
   const [saved, setDelays] = useLocalPreference('cameraReminderDelays', defaultReminderDelays)

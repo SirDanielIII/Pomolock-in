@@ -1,6 +1,6 @@
 import {parseTasks, planningPrompt, samplePrompt, validateSample} from './tasks.ts'
 import {askNano, nanoAvailability, type NanoState} from './nano.ts'
-import {askEndpoint} from './endpoint.ts'
+import {askEndpoint} from './endpoint/client.ts'
 import {readKey} from './credentials.ts'
 
 export const providerNames = {api: 'Gemini API', nano: 'Gemini Nano', openai: 'OpenAI-Compatible'} as const

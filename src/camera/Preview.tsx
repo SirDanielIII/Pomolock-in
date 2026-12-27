@@ -1,10 +1,10 @@
 import {useEffect, useEffectEvent, useRef, useState} from 'react'
 import type {FaceLandmarkerResult, NormalizedLandmark} from '@mediapipe/tasks-vision'
 import {X} from 'lucide-react'
-import GuidedSetup from './GuidedSetup'
+import GuidedSetup from './guide/GuidedSetup'
 import {watchCamera, watchFace} from './capture.ts'
-import type {Reference} from './pose.ts'
-import {createTracker, type Observation, type TrackingOptions} from './tracking.ts'
+import type {Reference} from './tracking/pose.ts'
+import {createTracker, type Observation, type TrackingOptions} from './tracking/tracker.ts'
 
 function draw(canvas: HTMLCanvasElement, points: NormalizedLandmark[]) {
   const context = canvas.getContext('2d')

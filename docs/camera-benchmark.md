@@ -27,7 +27,7 @@ With `--close-up`, the same portrait fills the canvas height. In that stress tes
 
 ## Eye movement comparison
 
-A separate timing simulation used the [eye test frames](../tests/browser/gaze.test.mjs), the bundled detector and the Balanced tracker with its 600 ms dwell. Each of five runs alternated center with down, left, right and up. The pose changed every 1,543 ms, with the first change shifted by 41 ms per run. The simulated clock allowed 10 ms per detector call. The adaptive schedule sampled at 10 FPS for 600 ms after a paired gaze or blink score changed by at least 0.08 or face visibility changed.
+A separate timing simulation used the [eye test frames](../tests/browser/camera/gaze.test.mjs), the bundled detector and the Balanced tracker with its 600 ms dwell. Each of five runs alternated center with down, left, right and up. The pose changed every 1,543 ms, with the first change shifted by 41 ms per run. The simulated clock allowed 10 ms per detector call. The adaptive schedule sampled at 10 FPS for 600 ms after a paired gaze or blink score changed by at least 0.08 or face visibility changed.
 
 | Schedule | Detector calls | Mean time to correct gaze label | Mean time back to center |
 | --- | --- | --- | --- |
