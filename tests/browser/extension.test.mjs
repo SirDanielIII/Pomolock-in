@@ -64,8 +64,18 @@ test('popup, workspace, settings and distraction monitoring share one timer', {t
   assert.equal((await state()).timerRunning,false)
   await click(popup,'Open Workspace')
   assert.equal(context.pages().filter(p => p.url() === page.url()).length,1)
+  const version = await page.evaluate(() => chrome.runtime.getManifest().version)
+  async function checkVersion(view) {
+    const label = view.locator('.topbar h1 + small')
+    assert.equal(await label.innerText(), 'v' + version)
+    const title = await view.locator('.topbar h1').boundingBox()
+    const bounds = await label.boundingBox()
+    assert.ok(bounds.x >= title.x + title.width && bounds.y < title.y + title.height)
+  }
+  await checkVersion(popup)
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({width,height:800})
+    await checkVersion(page)
     assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
   }
 })

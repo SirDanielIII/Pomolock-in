@@ -11,6 +11,8 @@ import Timer from '../timer/Timer'
 import Settings, {type SettingsPage} from './Settings'
 import './app.css'
 
+const version = chrome.runtime.getManifest().version
+
 type AppProps = {
   view: 'popup' | 'workspace'
   Page: ComponentType<{
@@ -53,16 +55,19 @@ function App({view, Page}: AppProps) {
 
   return <div className={view}>
     <header className="topbar">
-      <h1><img src="/icons/icon48.png" width="30" height="30" alt=""/>Pomolock-in</h1>
-      {view === 'workspace' && <>
-        <span>Workspace</span>
+      <div className="app-title">
+        <img src="/icons/icon48.png" width="30" height="30" alt=""/>
+        <h1>Pomolock-in</h1>
+        <small>v{version}</small>
+        {view === 'workspace' && <span>Workspace</span>}
+      </div>
+      {view === 'workspace' &&
         <button className="webcam-link"
           aria-label="Webcam tracking" aria-pressed={camera.enabled} aria-controls="webcam"
           aria-description={camera.status} title={camera.status + (camera.enabled ? ' · Disable tracking' : ' · Enable tracking')}
           onClick={() => { camera.toggleTracking(); showWebcam() }}>
           {camera.enabled ? <Video size={18}/> : <VideoOff size={18}/>} <b>Webcam</b>
-        </button>
-      </>}
+        </button>}
       <button className="icon-button sound" title={soundLabel} aria-label={soundLabel}
         onClick={() => chrome.storage.local.set({muted:!muted})}>
         {muted ? <VolumeOff size={19}/> : <Volume2 size={19}/>}

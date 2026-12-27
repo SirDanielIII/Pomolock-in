@@ -18,7 +18,11 @@
 }
 .webcam-link:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .webcam-link + .sound { margin-left: 0; }
-.topbar span { border-left: 1px solid var(--line); margin-left: 15px; padding-left: 18px; color: var(--muted); font-size: 15px; font-weight: 550; }
+.app-title { display: flex; align-items: center; white-space: nowrap; }
+.app-title img { margin-right: 9px; }
+.app-title h1, .app-title small { align-self: baseline; }
+.app-title span { border-left: 1px solid var(--line); margin-left: 18px; padding-left: 18px; color: var(--muted); font-size: 15px; font-weight: 550; }
+.app-title small { margin-left: 8px; color: var(--muted); font-size: 12px; }
 
 .popup { display: flow-root; width: 376px; background: var(--panel); --goal-height: 34px; }
 .popup .timer { border: none; padding: 0 18px 18px; box-shadow: none; }
@@ -178,12 +182,20 @@
   .workspace .landscape { padding-right: 42%; }
   .workspace .landscape img { left: 27%; max-width: 336px; }
   .workspace .controls { margin-top: 14px; }
-  .topbar span { display: none; }
+  .app-title span { display: none; }
   .summary dl { margin-top: 10px; }
   .summary dl div + div { padding-left: 4%; }
 }
-@media (max-width: 450px) {
+@media (max-width: 500px) {
   .webcam-link { padding: 8px; margin-right: 2px; }
   .webcam-link b { display: none; }
-  .workspace h1 { font-size: 18px; gap: 5px; }
+}
+@media (max-width: 450px) {
+  .workspace h1 { font-size: 18px; }
+  .workspace .app-title img { margin-right: 5px; }
+}
+@media (max-width: 382px) {
+  .workspace .topbar { gap: 0; }
+  .workspace .app-title img { width: 24px; height: 24px; }
+  .workspace .app-title small { margin-left: 5px; }
 }
