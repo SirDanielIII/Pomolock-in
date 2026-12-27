@@ -4,7 +4,7 @@ Pomolock-in is a Pomodoro timer and task planner for Chrome that helps you **loc
 
 Set your own focus and break times, start a session from the toolbar, and check off tasks without leaving your tab. The timer keeps running in the background and lets you know when to take a break and when to get back to work.
 
-Open the workspace to organize your goals or ask AI to break a big project into manageable steps. You can also choose which websites pause your timer and turn on webcam reminders when you look away. Your video stays on your device.
+Open the workspace to organize your goals or ask AI to break a big project into manageable steps. You can also choose which sites close automatically during focus and turn on webcam reminders when you look away. Your video stays on your device.
 
 ![A focus session in progress with a shared timer, on-device face tracking, five goals and site reminders](docs/screenshots/workspace.png)
 
@@ -54,23 +54,33 @@ Pomolock-in starts in dark mode. Use the sun or moon to switch themes, or the sp
 
 If you tend to lose track of time on another site or wander away from your desk, you can turn on either of these reminders in the workspace. Both are off by default.
 
-Click **Webcam** in the top bar to toggle tracking and jump to the camera controls. It works like the **Tracking** switch in the panel. If you enable tracking before a session, the camera opens when focus starts. You can start or stop a preview independently. The button turns green when either preview or tracking is on and shows a red crossed-out camera when both are off.
+Click **Webcam** in the top bar to toggle tracking and jump to the camera controls. It works like the **Tracking** switch in the panel. If you enable tracking before a session, the camera opens when focus starts. The button turns green when either preview or tracking is on and shows a red crossed-out camera when both are off.
 
-Choose your camera and select **Start preview**. For a better fit, click **Calibrate** and look at your screen as you normally would for three seconds. Then try looking down or to the side. You can check the live label without starting a timer or getting a reminder.
+**Start preview** shows live face landmarks and a status such as **Facing screen** or **Looking sideways**. Try reading a tab near the corner of your screen. If the preview says you’re looking away, calibration can help the tracker learn where your screen ends. Preview runs independently of the timer and never sends reminders.
+
+You can start without calibrating. In Balanced and Strict, the tracker estimates your resting eye position when you face forward for about a second. That estimate stays in memory while tracking is active. If you’ve saved a calibration for this camera, Pomolock-in uses it automatically.
+
+Choose your camera and click **Calibrate**. Set your laptop lid or webcam to its usual angle. Turn on **Sound cues** and select **Test sound** to check that you can hear the double beep. You’ll also hear the prompts if your device has a local English voice.
+
+Maximize the workspace on the screen with your webcam and select **Start calibration**. Face the center of the screen for three seconds. The guide advances automatically. Whenever a prompt starts with **Eyes**, keep your head still. **Eyes back to center** is your cue to return at the double beep. With sound off, count four seconds.
+
+When you see **Calibration complete**, review how often the tracker recognized each movement. The arrow beside a result repeats just that check. Select **Use calibration** to save the measurements, **Finish early** to review only the completed steps, or **Cancel** to keep your previous calibration. The camera closes unless you already had a preview open. Recalibrate if you move the camera or change the screen angle.
 
 - **Balanced** is the default for one screen. It checks head direction, sustained glances and closed eyes. **Strict** also uses one screen and picks up smaller turns and shorter glances.
-- **Tune eyes** personalizes Balanced and Strict after calibration. Close your eyes until the beep, then select **Calibrate downward gaze**. Keep your head still and look down with just your eyes for four seconds, until the next beep.
-- **Relaxed** ignores eye-only movements and supports up to two extra monitors. In preview, calibrate facing your main screen. Select **Add monitor**, turn toward the other screen and hold still for four seconds. Repeat for a third screen. Pomolock-in learns your head positions without detecting or capturing your displays.
+- **Balanced** and **Strict** use nine points to learn where your screen ends. A green dot appears at the center, the four corners and the midpoint of each edge, one position at a time. If a side or corner is hard to measure, choose **Retry step** or **Skip step**. The review shows how many points you captured. **Eyes above the screen** means about a hand’s width above the display. **Eyes down to the keyboard** helps distinguish a downward glance from closed eyes.
+- **Relaxed** gives you time to glance between screens. A strong eye movement or closed eyes must last four seconds to count. Choose up to three screens when you calibrate, then turn toward each one when prompted. Pomolock-in learns your head positions without detecting or capturing your displays.
 - **Handwritten notes** lets you look down to write. In Balanced and Relaxed, if the camera sees you tilt your head down and then loses sight of your face, you have 15 seconds before the usual away timer starts. Time marked **Taking notes** doesn’t count as facing the screen.
 
-Switching modes keeps your monitor positions in this tab. Only Relaxed uses them. **Clear monitors** removes the extra positions. Changing cameras, recalibrating your main screen or reloading the tab clears your calibration.
+**Use calibration** saves the measurements for that camera in this Chrome profile. Balanced and Strict share the same nine points, even after you restart Chrome. Older calibrations still work. Choose **Recalibrate** to add missing points or adjust to a new camera angle.
+
+**Reset calibration** removes that camera’s measurements and restores the defaults. It keeps your sensitivity and handwritten notes settings. Only Relaxed uses the saved monitor positions. **Clear monitors** removes just those extra positions.
 
 Turn on **Tracking** and keep the workspace open during focus. You’ll get one reminder after ten continuous seconds away. In Strict, three continuous seconds with no face in view trigger a reminder, even with handwritten notes on. The video label shows the current estimate. The percentage below it summarizes time facing the screen since tracking started. The camera turns off when you pause, take a break, stop the session or close the workspace.
 
-**Site reminders** pause your focus timer when you visit a site on your pause list. During focus, the extension checks the active tab’s URL and title on your device. It doesn’t save your browsing history. The list starts empty. Turn on reminders to open **Manage sites**, then pick a group or enter individual domains and select **Save sites**. Subdomains count too.
+**Site reminders** close the active tab, pause the timer and show a pop-up when you visit a listed site during focus. The extension checks the tab’s URL and title on your device without saving your browsing history. The list starts empty. Turn on reminders to open **Manage sites**, then pick a group or enter domains under **Close tabs for**. Changes save automatically. Subdomains count too.
 
 - **Add all defaults** selects all 80 built-in domains. **Remove all defaults** clears those domains and keeps your custom sites.
-- **Always allow** also starts empty. Add individual domains or select **Google Workspace** or **Microsoft 365** to skip both pauses and keyword reminders on those sites.
+- **Always allow** also starts empty. Add individual domains or select **Google Workspace** or **Microsoft 365** to keep those tabs open and skip all site reminders for them.
 - The optional keyword check gives you a reminder if neither the page title nor the domain shares a keyword with your unfinished goals. The timer keeps running.
 
 ### Plan with AI
@@ -81,20 +91,28 @@ The planner shows your current provider. Select **Change provider** beside its n
 
 | Provider | Setup |
 | --- | --- |
-| Gemini API (default) | Enter your own [Gemini key](https://aistudio.google.com/apikey). Pomolock-in automatically uses a lightweight Gemini model. Usage limits and charges may apply. |
-| Gemini Nano | Plan on your device if your computer and Chrome support it. Chrome may need to download the model first. |
-| OpenAI-compatible | Enter a trusted HTTPS base URL or use HTTP on `localhost` or `127.0.0.1`. Add a key if needed. Select **Load models** or enter a model ID. |
-| Offline templates | If a remote model is unavailable, Pomolock-in tries Nano first, then uses built-in templates. |
+| Gemini API (default) | Enter your own [Gemini key](https://aistudio.google.com/apikey). Pomolock-in waits 1.5 seconds after you stop typing, then sends Google a sample goal to check your key. Usage limits and charges may apply. |
+| Gemini Nano | Select Nano to see whether it’s downloaded, downloading, available to download, or unavailable. If needed, choose **Download and test Gemini Nano** to let Chrome start the download. |
+| OpenAI-compatible | Enter a trusted HTTP or HTTPS URL and an optional key. Select **Load models**. |
 
-For a custom endpoint, enter the base URL, such as `http://localhost:11434/v1`. Leave off `/chat/completions`. Choose **Run AI test** and allow access to the host if Chrome asks. The test asks the model to break a sample presentation into at least two distinct tasks. Once it passes, select **Save preference**. Run the test again if you change the URL, model, or key.
+For a custom server, paste the base URL (such as `http://localhost:11434/v1`) or the full `/chat/completions` URL.
+
+- Paste the key on its own or with the Bearer prefix. Editing the URL keeps your draft key. Changing the scheme, host, or port requires confirmation to send that key.
+- Prefer HTTPS. For HTTP outside your computer, confirm **Use unencrypted HTTP**. Anyone who can see the traffic could read your key and goals.
+- Select **Load models** and grant Chrome access to the host if prompted. A single model is tested automatically. If there are several, pick one to start the check.
+- If the list is empty, check the URL and make sure the server has a model available.
+
+The planner automatically checks new models with a sample presentation about solar eclipses. It looks for at least two distinct tasks. Once the check passes, select **Save key** or **Save preference**. A failed check leaves your previous settings in place.
+
+If a request fails and Chrome supports Nano, you can try it for that request or cancel. Your saved provider stays the same. AI suggestions require a working model.
 
 **Test web search** is optional. It asks the model to find the latest stable Python release and cite its source. For plain-text citations, Pomolock-in checks the answer against current CPython tags. You can still save your settings if the search fails or you cancel it.
 
 By default, restarting Chrome or reloading the extension clears your API keys. To keep a key across restarts, check **Remember API key on this device** before saving. Gemini and OpenAI-compatible servers have separate settings. You can uncheck the box and save to switch back to session-only storage, or remove the key immediately in **AI planning**.
 
-**Only remember keys on a private device.** Pomolock-in encrypts remembered keys and unlocks them automatically in the same Chrome profile. Anyone using that profile can still use the keys. They never go to Chrome Sync. The [privacy policy](docs/privacy.md) explains where your data goes and how to remove it.
+**Only remember keys on a private device.** Pomolock-in encrypts remembered keys and unlocks them automatically in the same Chrome profile. Anyone using that profile can still make requests with the saved key. Keys never go to Chrome Sync. In **AI planning**, you can reveal or copy a new key before saving. Once saved, select the dots to replace it or use the remove button to delete it. The [privacy policy](docs/privacy.md) explains where your data goes and how to remove it.
 
-**Removing Gemini Nano.** Chrome manages the model download, so switching providers leaves it in place. Open **Settings → AI planning → Manage Gemini Nano → Open Chrome AI settings** and turn off **On-device AI** if available. [Chrome removes its on-device generative AI models](https://support.google.com/chrome/answer/16961953?hl=en) and prevents new downloads while this setting is off. Other Chrome features that use these models will also be affected. Pomolock-in can still use offline templates.
+**Removing Gemini Nano.** Chrome manages the model download, so switching providers leaves it in place. Open **Settings → AI planning → Gemini Nano → Manage Gemini Nano → Open Chrome AI settings** and turn off **On-device AI** if available. [Chrome removes its on-device generative AI models](https://support.google.com/chrome/answer/16961953?hl=en) and prevents new downloads while this setting is off. Other Chrome features that use these models will also be affected.
 
 ## Where to find the code
 
@@ -104,7 +122,7 @@ By default, restarting Chrome or reloading the extension clears your API keys. T
 | [src/timer](src/timer) | Pure timer transitions, v1 migration, countdown hook and timer controls |
 | [src/background](src/background) | Service worker entry, serialized timer commands, alarm recovery, tab checks, reminder windows and audio requests |
 | [src/goals](src/goals) | Goal storage, ordering and suggestion review |
-| [src/planning](src/planning) | Provider settings, prompts, API clients, citation checks and offline fallback |
+| [src/planning](src/planning) | Provider settings, prompts, API clients, citation checks and on-device planning |
 | [src/camera](src/camera) | Device selection, preview, local detector, calibration and tracking rules |
 | [src/sites](src/sites) | Domain presets, matching rules and editor |
 | [src/reminders](src/reminders) | Reminder window and offscreen sound playback |

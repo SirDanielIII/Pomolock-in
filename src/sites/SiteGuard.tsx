@@ -23,36 +23,32 @@ function Presets({groups, sites, onChange}: {
 }
 
 export default function SiteGuard() {
-  const rules = resolveRules(useLocalValue('rules', defaultRules))
-  const [draft, setDraft] = useState<Partial<typeof rules>>({})
-  const [saving, setSaving] = useState(false)
+  const saved = resolveRules(useLocalValue('rules', defaultRules))
+  const [pending, setPending] = useState<typeof saved>()
   const [error, setError] = useState('')
   const editor = useRef<HTMLDetailsElement>(null)
-  const {blocked, allowed, checkGoals} = {...rules, ...draft}
+  const rules = pending ?? saved
+  const {blocked, allowed, checkGoals} = rules
   const sites = splitDomains(blocked)
   const selectedCount = defaultSites.filter(domain => sites.includes(domain)).length
-  const needsSetup = !rules.blocked && !rules.checkGoals
+  const needsSetup = !sites.length && !checkGoals
 
   function setAllDefaults(include: boolean) {
-    setDraft({...draft, blocked:setPreset(sites, defaultSites, include)})
+    void save({blocked:setPreset(sites, defaultSites, include)})
   }
 
-  function closeEditor() {
-    setDraft({})
-    if (editor.current) editor.current.open = false
-  }
-
-  async function save(change: Partial<typeof rules>, close = false) {
-    setSaving(true)
+  async function save(change: Partial<typeof rules>) {
+    const next = {...rules, ...change}
+    setPending(next)
     setError('')
+    if (change.enabled && needsSetup && editor.current) editor.current.open = true
     try {
-      await chrome.storage.local.set({rules: {...rules, ...change}})
-      if (close) closeEditor()
-      else if (change.enabled && needsSetup && editor.current) editor.current.open = true
+      await chrome.storage.local.set({rules:next})
     } catch {
       setError('Could not save site reminders. Please try again.')
     } finally {
-      setSaving(false)
+      // An earlier write can finish while the user is still typing.
+      setPending(current => current === next ? undefined : current)
     }
   }
 
@@ -60,20 +56,17 @@ export default function SiteGuard() {
     <div className="panel-header">
       <h2 className="panel-heading"><ShieldCheck size={20}/> Site reminders</h2>
       <button className="panel-switch" role="switch" aria-checked={rules.enabled} aria-label="Site reminders"
-        disabled={saving} onClick={() => save({enabled: !rules.enabled})}/>
+        onClick={() => save({enabled: !rules.enabled})}/>
     </div>
     <p>{rules.enabled && needsSetup
       ? 'Choose a preset, enter sites, or enable goal reminders to get started.'
-      : 'During focus, the active tab’s URL and title are checked on this device to pause or remind you.'}</p>
+      : 'During focus, visiting a listed site closes the tab, pauses the timer, and shows a reminder. URL and title checks stay on this device.'}</p>
     <details ref={editor}>
       <summary>Manage sites</summary>
-      <form onSubmit={event => {
-        event.preventDefault()
-        void save({blocked: blocked.trim(), allowed: allowed.trim(), checkGoals}, true)
-      }}>
+      <div className="guard-editor">
         <div>
           <div className="guard-list-heading">
-            <label htmlFor="pause-sites">Pause on</label>
+            <label htmlFor="blocked-sites">Close tabs for</label>
             <div className="guard-actions">
               {selectedCount < defaultSites.length &&
                 <button type="button" onClick={() => setAllDefaults(true)}>Add all defaults</button>}
@@ -81,26 +74,22 @@ export default function SiteGuard() {
                 <button type="button" onClick={() => setAllDefaults(false)}>Remove all defaults</button>}
             </div>
           </div>
-          <textarea id="pause-sites" name="blocked" rows={4} value={blocked} spellCheck={false} placeholder="example.com"
-            aria-describedby="site-help" onChange={e => setDraft({...draft, blocked: e.target.value})}/>
+          <textarea id="blocked-sites" name="blocked" rows={5} value={blocked} spellCheck={false} placeholder="example.com"
+            aria-describedby="site-help" onChange={e => save({blocked:e.target.value})}/>
         </div>
-        <Presets groups={sitePresets} sites={sites} onChange={blocked => setDraft({...draft, blocked})}/>
+        <Presets groups={sitePresets} sites={sites} onChange={blocked => save({blocked})}/>
         <label>Always allow
-          <textarea name="allowed" rows={4} value={allowed} spellCheck={false} placeholder="work.example.com"
-            aria-describedby="site-help" onChange={e => setDraft({...draft, allowed: e.target.value})}/>
+          <textarea name="allowed" rows={5} value={allowed} spellCheck={false} placeholder="work.example.com"
+            aria-describedby="site-help" onChange={e => save({allowed:e.target.value})}/>
         </label>
-        <Presets groups={allowedPresets} sites={splitDomains(allowed)} onChange={allowed => setDraft({...draft, allowed})}/>
-        <small id="site-help">Separate domains with commas or line breaks. Subdomains match too. Allowed sites take priority.</small>
+        <Presets groups={allowedPresets} sites={splitDomains(allowed)} onChange={allowed => save({allowed})}/>
+        <small id="site-help">Separate domains with commas or line breaks. Subdomains match too. Allowed sites take priority. Changes save automatically.</small>
         <label className="guard-goals">
           <input type="checkbox" name="checkGoals" checked={checkGoals}
-            onChange={e => setDraft({...draft, checkGoals: e.target.checked})}/>
+            onChange={e => save({checkGoals:e.target.checked})}/>
           Remind me when a page title and domain share no keywords with open goals.
         </label>
-        <div className="guard-actions">
-          <button type="button" className="secondary" disabled={saving} onClick={closeEditor}>Cancel</button>
-          <button className="primary" disabled={saving}>Save sites</button>
-        </div>
-      </form>
+      </div>
     </details>
     {error && <div role="alert">{error}</div>}
   </section>

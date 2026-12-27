@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import test from 'node:test'
 import {createTracker} from '../../src/camera/tracking.ts'
+import {calibrateMainScreen} from './calibrate.mjs'
 import {launchExtension} from './extension.mjs'
-
 import {poses, usePortrait} from './portrait.mjs'
 
 // Four renders of MediaPipe's 3D mesh textured with NASA's public-domain
@@ -60,8 +60,7 @@ test('workspace shows live head turns and reminds for sideways looks while allow
     await page.getByText(status, {exact:true}).waitFor()
   }
   await click('Start preview')
-  await click('Calibrate')
-  await page.getByText('Calibrated', {exact:true}).waitFor()
+  await calibrateMainScreen(page)
   await look(1, 'Looking down')
   await look(3, 'Looking sideways')
   await look(0, 'Facing screen')

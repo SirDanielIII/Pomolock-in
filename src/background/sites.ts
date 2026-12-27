@@ -14,10 +14,16 @@ export function registerSiteGuard(dispatch: (message: TimerMessage) => Promise<T
     if (!rules.blocked && !rules.checkGoals) return
     const goals = rules.checkGoals ? (await chrome.storage.local.get<{goals?: Goal[]}>('goals')).goals ?? [] : []
     const [tab] = await chrome.tabs.query({active:true, lastFocusedWindow:true})
-    if (!tab?.url || tab.incognito) return
+    if (!tab?.url || tab.id === undefined || tab.incognito) return
     const decision = checkSite(rules, tab.url, tab.status === 'complete' ? tab.title ?? '' : '', goals)
     if (decision === 'pause') {
-      await dispatch({action:'distracted'})
+      const paused = await dispatch({action:'distracted'})
+      if (paused.stats.distractions <= timer.stats.distractions) return
+
+      // The popup takes focus. Only close the original tab if it still matches.
+      const current = await chrome.tabs.get(tab.id)
+      const url = current.pendingUrl ?? current.url
+      if (url && checkSite(rules, url, '', []) === 'pause') await chrome.tabs.remove(tab.id)
     } else if (decision === 'remind' && Date.now() - lastReminder > 60_000) {
       lastReminder = Date.now()
       const title = 'Quick focus check'
@@ -29,8 +35,10 @@ export function registerSiteGuard(dispatch: (message: TimerMessage) => Promise<T
     }
   }
 
+  // Activation, navigation and load completion can all report the same visit.
+  let pending = Promise.resolve()
   function inspect() {
-    void inspectActiveTab().catch(console.warn)
+    pending = pending.then(inspectActiveTab).catch(console.warn)
   }
 
   chrome.tabs.onActivated.addListener(inspect)

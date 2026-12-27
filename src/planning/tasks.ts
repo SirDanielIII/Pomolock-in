@@ -17,3 +17,21 @@ export function parseTasks(answer: string, next = false) {
     .filter(line => line.length > 0 && line.length <= MAX_GOAL_LENGTH)
     .slice(0, next ? 1 : 5)
 }
+
+const sample = 'Prepare a short class presentation about solar eclipses'
+export const samplePrompt = planningPrompt(sample, 20)
+
+export function validateSample(answer: string) {
+  // A successful HTTP response can still be an echo, refusal or unrelated text.
+  const steps = parseTasks(answer)
+    .map(step => step.toLowerCase().replace(/\s+/g, ' ').replace(/[.!]+$/, ''))
+    .filter(step => /\p{L}.*\s+.*\p{L}/u.test(step) && !/https?:\/\//.test(step) &&
+      !step.endsWith(':') && !step.includes(sample.toLowerCase()) &&
+      !/^(?:here (?:is|are)|sure\b|i (?:cannot|can['’]t|am unable)|sorry\b)/.test(step))
+  const distinct = new Set(steps)
+  if (answer.includes(samplePrompt) || distinct.size < 2 || !steps.some(step =>
+    /\b(solar|eclipses?|moon|sun|slides?|presentation|diagrams?|rehearse|outline|script|delivery)\b/i.test(step))) {
+    throw new Error('Connected, but the model did not return two distinct tasks for the sample presentation.')
+  }
+  return distinct.size
+}

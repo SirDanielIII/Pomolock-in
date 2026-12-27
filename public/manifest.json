@@ -5,9 +5,9 @@
   "minimum_chrome_version": "120",
   "permissions": ["storage", "notifications", "tabs", "alarms", "offscreen"],
   "host_permissions": ["https://generativelanguage.googleapis.com/*"],
-  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self' https: http:"
   },
   "description": "Pomolock-in is a Pomodoro timer and task planner for Chrome that helps you lock in on one task at a time.",
   "action": {

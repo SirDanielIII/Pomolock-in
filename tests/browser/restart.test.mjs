@@ -43,6 +43,7 @@ for (const provider of ['Gemini API', 'OpenAI-compatible']) {
     const custom = provider === 'OpenAI-compatible'
     const baseUrl = 'https://ai.example.test:9443/team/v1'
     const key = custom ? 'synthetic-endpoint-key' : 'synthetic-gemini-key'
+    const header = custom ? 'Bearer ' + key : key
     const name = custom ? 'endpointKey' : 'geminiKey'
     const sessionOnly = {[name]:custom ? {baseUrl,key} : key}
     const address = custom ? baseUrl + '/chat/completions'
@@ -53,14 +54,16 @@ for (const provider of ['Gemini API', 'OpenAI-compatible']) {
       // Each fresh Chromium process needs its own interception and simulated host grant.
       await context.route(/^https?:\/\//, route => {
         const request = route.request()
-        if (request.url() !== address) {
+        const discovery = custom && request.url() === baseUrl + '/models'
+        if (!discovery && request.url() !== address) {
           browser.errors.push('Unexpected request to ' + new URL(request.url()).origin)
           return route.abort()
         }
-        const headers = {'access-control-allow-origin':'*', 'access-control-allow-methods':'POST',
-          'access-control-allow-headers':'authorization, content-type'}
+        const headers = {'access-control-allow-origin':'*', 'access-control-allow-methods':'GET, POST',
+          'access-control-allow-headers':'authorization, content-type, x-goog-api-key'}
         if (request.method() === 'OPTIONS') return route.fulfill({status:204, headers})
         calls.push(request.headers()[custom ? 'authorization' : 'x-goog-api-key'])
+        if (discovery) return route.fulfill({headers, json:{data:[{id:'sample-model'}]}})
         const text = 'Outline the solar eclipse slides\nDraw the Moon'
         const json = custom ? {choices:[{message:{role:'assistant', content:text}}]}
           : {candidates:[{content:{parts:[{text}]}}]}
@@ -76,10 +79,18 @@ for (const provider of ['Gemini API', 'OpenAI-compatible']) {
     const click = name => page.getByRole('button', {name, exact:true}).click()
     const field = name => page.getByLabel(name, {exact:true})
     const password = () => field(custom ? 'API key (optional)' : 'Gemini API key')
+    const copy = () => page.getByRole('button', {name:'Copy API key', exact:true})
     const remember = () => page.getByRole('checkbox', {name:'Remember API key on this device', exact:true})
     const save = async name => {
       await click(name)
       await page.getByRole('dialog').waitFor({state:'hidden'})
+    }
+    async function checkMaskedKey() {
+      assert.equal(await password().getAttribute('type'), 'password')
+      assert.equal(await password().inputValue(), '•'.repeat(key.length))
+      assert.doesNotMatch(await password().getAttribute('placeholder') ?? '', /•/)
+      assert.ok(await page.getByRole('button', {name:/^(Show|Hide) API key$/}).isHidden())
+      assert.ok(await copy().isHidden())
     }
     async function checkStores(local, session) {
       const keys = ['geminiKey','endpointKey']
@@ -94,10 +105,7 @@ for (const provider of ['Gemini API', 'OpenAI-compatible']) {
     await click('Settings')
     await click('AI planning')
     await page.getByRole('radio', {name:provider, exact:true}).check()
-    if (custom) {
-      await field('Base URL').fill(baseUrl)
-      await field('Model').fill('sample-model')
-    }
+    if (custom) await field('Base URL').fill(baseUrl)
     await password().fill(key)
     assert.ok(!await remember().isChecked())
     await remember().check()
@@ -107,8 +115,18 @@ for (const provider of ['Gemini API', 'OpenAI-compatible']) {
     )
     await warning.waitFor()
     await checkStores({}, {})
-    if (custom) await click('Run AI test')
+    if (custom) {
+      await click('Load models')
+      await page.getByRole('button', {name:'Test web search'}).waitFor()
+      const model = page.getByRole('combobox', {name:'Model', exact:true})
+      assert.ok(await model.isVisible())
+      assert.equal(await model.inputValue(), 'sample-model')
+      assert.deepEqual(calls, [header, header], 'one discovery request and one automatic model check')
+      assert.deepEqual(await page.evaluate(() => chrome.storage.local.get(['aiProvider', 'endpoint'])), {})
+      await checkStores({}, {})
+    }
     await save(custom ? 'Save preference' : 'Save key')
+    assert.deepEqual(calls, custom ? [header, header] : [header])
     const stored = await page.evaluate(name => chrome.storage.local.get(name), name)
     const envelope = stored[name]
     assert.deepEqual(Object.keys(envelope).sort(), ['ciphertext','iv','version'])
@@ -124,21 +142,56 @@ for (const provider of ['Gemini API', 'OpenAI-compatible']) {
     await click('Plan with AI')
     await click('Break down goal')
     await page.getByText('Outline the solar eclipse slides', {exact:true}).waitFor()
-    assert.deepEqual(calls, [custom ? 'Bearer ' + key : key])
+    assert.deepEqual(calls, [header])
     await checkStores(stored, {})
     await click('Change provider')
     assert.ok(await remember().isChecked())
-    assert.equal(await password().inputValue(), '')
     assert.ok(!(await page.locator('body').innerText()).includes(key))
+    await checkMaskedKey()
+    await password().press('ControlOrMeta+a')
+    assert.deepEqual(await password().evaluate(input => [input.selectionStart, input.selectionEnd]), [0, key.length])
+    await page.keyboard.insertText('replacement-key')
+    assert.equal(await password().inputValue(), 'replacement-key')
+    assert.ok(await page.getByRole('button', {name:'Show API key', exact:true}).isVisible())
+    assert.ok(await copy().isVisible())
+    await click('Close settings')
+    await checkStores(stored, {})
+    await click('Change provider')
+    await checkMaskedKey()
     await remember().uncheck()
     await save('Save preference')
     assert.equal(calls.length, 1, 'changing storage alone never sends the key to a server')
     await checkStores({}, sessionOnly)
 
+    await click('Change provider')
+    await checkMaskedKey()
+    if (custom) {
+      await field('Base URL').fill(baseUrl + '/other')
+      assert.equal(await password().inputValue(), '')
+      assert.doesNotMatch(await password().getAttribute('placeholder') ?? '', /•/)
+      assert.ok(await page.getByRole('button', {name:/^(Show|Hide) API key$/}).isHidden())
+      assert.ok(await copy().isHidden())
+      await field('Base URL').fill(baseUrl)
+      await checkMaskedKey()
+    }
+    await password().press('End')
+    await password().press('Backspace')
+    assert.equal(await password().inputValue(), '')
+    assert.ok(await page.getByRole('button', {name:/^(Show|Hide) API key$/}).isHidden())
+    assert.ok(await copy().isHidden())
+    await click('Close settings')
+    await checkStores({}, sessionOnly)
+    await click('Change provider')
+    await checkMaskedKey()
+    assert.deepEqual(calls, [header], 'masks and discarded changes do not trigger requests')
+
     page = await workspace(await browser.restart())
     await click('Plan with AI')
     await password().waitFor()
-    assert.ok(!await remember().isChecked())
+    assert.equal(await password().inputValue(), '')
+    assert.doesNotMatch(await password().getAttribute('placeholder') ?? '', /•/)
+    if (custom) assert.ok(await remember().isHidden())
+    else assert.ok(!await remember().isChecked())
     await checkStores({}, {})
   })
 }

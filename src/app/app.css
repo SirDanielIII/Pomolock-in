@@ -48,12 +48,11 @@
 .workspace { max-width: 1344px; padding: 0 36px 36px; margin: auto; --gap: 20px; --bar-gap: 38px; }
 .workspace main {
   display: grid;
-  grid-template-columns: min(28vw, 376px) minmax(0, 1fr) min(29vw, 390px);
+  grid-template-columns: min(28vw, 376px) minmax(0, 1fr) min(28vw, 376px);
   align-items: start;
   gap: var(--gap);
 }
 .workspace .panel { padding: 20px; }
-.planning { display: contents; }
 
 .workspace .session-bar {
   grid-column: 1 / -1;
@@ -105,9 +104,11 @@
   .workspace .panel { padding: 16px; }
   .summary { padding-left: 6%; }
 }
+@media (760px < width <= 1023px) {
+  .workspace main { grid-template-columns: 44% minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
+  .workspace .camera-panel { grid-area: 2 / 2 / span 2; }
+}
 @media (max-width: 1023px) {
-  .workspace main { grid-template-columns: 44% minmax(0, 1fr); }
-  .planning { display: grid; gap: var(--gap); min-width: 0; }
   .workspace .session-bar { grid-template-columns: minmax(0, 1fr); }
   .workspace .session-bar .timer { grid-template-columns: min(41vw, 336px) minmax(0, 1fr); }
   .summary { display: flex; align-items: center; gap: 32px; border: 0; border-top: 1px solid var(--line); padding: 14px 0 0; }
@@ -115,7 +116,8 @@
 }
 @media (max-width: 760px) {
   .workspace { max-width: 480px; padding-inline: 12px; }
-  .workspace main { grid-template-columns: minmax(0, 1fr); }
+  .workspace main { grid-template-columns: minmax(0, 1fr); reading-flow: grid-rows; }
+  .workspace .camera-panel { grid-row: 2; }
   .workspace .session-bar .timer, .summary { display: block; }
   .workspace .landscape { padding-right: 42%; }
   .workspace .landscape img { left: 27%; max-width: 336px; }

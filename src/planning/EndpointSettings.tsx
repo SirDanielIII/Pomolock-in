@@ -1,31 +1,53 @@
 import {useEffect, useRef, useState} from 'react'
-import {CircleCheck, ListChecks, Search} from 'lucide-react'
+import {CircleCheck, LoaderCircle, Search, X} from 'lucide-react'
 import {
-  endpointClient, normalizeBase, requestAccess,
+  endpointClient, normalizeBase, normalizeEndpointKey, requestAccess,
   type Endpoint, type PlanningProof,
 } from './endpoint'
 import {canUseKey, readEndpointKey, saveKey, type Credential, type KeyStatus} from './credentials'
+import ApiKeyInput from './ApiKeyInput'
 import RememberKey from './RememberKey'
 
-type Props = {saved?: Endpoint; storage?: KeyStatus; close?: () => void; useNano: () => Promise<void>}
+type Props = {saved?: Endpoint; storage?: KeyStatus; savedKeyLength?: number; close?: () => void; useNano: () => void}
+type VerifiedModel = PlanningProof & {credential: Credential; model: string}
 
-export default function EndpointSettings({saved, storage, close, useNano}: Props) {
+function connectionTarget(input: string) {
+  try {
+    const baseUrl = normalizeBase(input)
+    const {origin, protocol, hostname} = new URL(baseUrl)
+    const insecure = protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+    return {baseUrl, origin, insecure}
+  } catch {
+    // Show URL errors on submit, not on each keystroke.
+    return undefined
+  }
+}
+
+export default function EndpointSettings({saved, storage, savedKeyLength, close, useNano}: Props) {
   const hasKey = canUseKey(storage)
   const [url, setUrl] = useState(saved?.baseUrl ?? 'http://localhost:11434/v1')
-  const [model, setModel] = useState(saved?.model ?? '')
+  const [model, setModel] = useState('')
   const [key, setKey] = useState('')
   const [reuse, setReuse] = useState(hasKey)
   const [remember, setRemember] = useState<boolean>()
-  const rememberEndpoint = remember ?? storage === 'local'
-  const [models, setModels] = useState<string[]>([])
+  const [keyOrigin, setKeyOrigin] = useState<string>()
+  const [allowTransfer, setAllowTransfer] = useState(false)
+  const [allowHttp, setAllowHttp] = useState(false)
+  const target = connectionTarget(url)
+  const sameBase = !!saved && target?.baseUrl === saved.baseUrl
+  const useSavedKey = sameBase && hasKey && reuse
+  const rememberEndpoint = remember ?? (sameBase && storage === 'local')
+  const changedOrigin = !!key.trim() && !!target && keyOrigin !== target.origin
+  const needsConsent = (changedOrigin && !allowTransfer) || (target?.insecure && !allowHttp)
+  const [models, setModels] = useState<string[]>()
   const [busy, setBusy] = useState<'models' | 'test' | 'search' | 'saving'>()
   const [error, setError] = useState('')
-  const [proof, setProof] = useState<PlanningProof>()
+  const [proof, setProof] = useState<VerifiedModel>()
   const [searchStatus, setSearchStatus] = useState<{passed: boolean; message: string}>()
   const request = useRef<AbortController | null>(null)
-  const verified = useRef<Credential | null>(null)
-  const unchanged = saved?.requiresKey && url === saved.baseUrl && model === saved.model && reuse && hasKey && !key
-  useEffect(() => () => { request.current?.abort() }, [])
+  const storageChange = !models && saved?.requiresKey && useSavedKey &&
+    rememberEndpoint !== (storage === 'local')
+  useEffect(() => () => request.current?.abort(), [])
 
   function cancel() {
     request.current?.abort()
@@ -34,79 +56,80 @@ export default function EndpointSettings({saved, storage, close, useNano}: Props
     setSearchStatus(undefined)
   }
 
-  function invalidate() {
+  function choose(id: string) {
     cancel()
-    verified.current = null
     setProof(undefined)
+    setModel(id)
+    if (id) void run('test', id)
   }
 
-  async function run(action: 'models' | 'test' | 'search') {
-    if (action === 'search') cancel()
-    else invalidate()
+  async function run(action: 'models' | 'test' | 'search', id = model) {
+    cancel()
     const controller = new AbortController()
     const {signal} = controller
     request.current = controller
     setBusy(action)
     try {
       if (action === 'search') {
-        const credential = verified.current
-        if (!proof || !credential) return
+        if (!proof) return
+        const {credential} = proof
         const client = endpointClient(credential.baseUrl, credential.key, signal)
-        const result = await client.testSearch(proof.protocol, model.trim())
+        const result = await client.testSearch(proof.protocol, proof.model)
         if (!signal.aborted) setSearchStatus({passed:true, message:result.version
           ? 'Search test passed · Python ' + result.version
           : 'Search verified · ' + result.source})
         return
       }
       const baseUrl = normalizeBase(url)
-      let secret = key.trim()
-      if (secret && !/^[!-~]+$/.test(secret)) throw new Error('Check the API key for spaces or line breaks.')
-      await requestAccess(baseUrl)
+      if (needsConsent) return
+      let secret = normalizeEndpointKey(key)
+      if (action === 'models') {
+        setUrl(baseUrl)
+        await requestAccess(baseUrl)
+      }
       signal.throwIfAborted()
-      if (reuse && !secret && hasKey && saved?.baseUrl === baseUrl) {
+      if (useSavedKey && !secret) {
         secret = await readEndpointKey(baseUrl)
+        signal.throwIfAborted()
       }
       const client = endpointClient(baseUrl, secret, signal)
       if (action === 'models') {
         const ids = await client.models()
-        if (!signal.aborted) setModels(ids)
-      } else {
-        const result = await client.test(model.trim())
         if (signal.aborted) return
-        verified.current = {baseUrl, key:secret}
-        setProof(result)
+        setModels(ids)
+        if (ids.length === 1) choose(ids[0])
+      } else {
+        const result = await client.test(id)
+        if (signal.aborted) return
+        setProof({...result, credential:{baseUrl, key:secret}, model:id})
       }
     } catch (err) {
       if (signal.aborted) return
       const message = err instanceof Error && err.name === 'Error' ? err.message :
         'Could not reach this API. Check the server, base URL and supported operations.'
       if (action === 'search') setSearchStatus({passed:false, message:'Search unverified · ' + message})
-      else setError(message)
+      else setError(action === 'test' ? 'Model check failed. ' + message : message)
     } finally {
       if (!signal.aborted) setBusy(undefined)
     }
   }
 
   async function confirm() {
-    const credential = verified.current
     if (busy && busy !== 'search') return
     request.current?.abort()
     setBusy('saving')
     try {
-      let endpoint: Endpoint
-      if (unchanged) {
+      if (storageChange) {
         // Changing storage for a previously verified key doesn't require another network request.
-        endpoint = saved
-        if (rememberEndpoint !== (storage === 'local')) {
-          const secret = await readEndpointKey(endpoint.baseUrl)
-          await saveKey('endpointKey', {baseUrl:endpoint.baseUrl, key:secret}, rememberEndpoint)
-        }
-      } else if (proof && credential) {
-        endpoint = {baseUrl:credential.baseUrl, model:model.trim(),
+        const secret = await readEndpointKey(saved.baseUrl)
+        await saveKey('endpointKey', {baseUrl:saved.baseUrl, key:secret}, rememberEndpoint)
+      } else if (proof) {
+        const {credential} = proof
+        const endpoint: Endpoint = {baseUrl:credential.baseUrl, model:proof.model,
           protocol:proof.protocol, requiresKey:Boolean(credential.key)}
         await saveKey('endpointKey', credential.key ? credential : undefined, rememberEndpoint)
+        await chrome.storage.local.set({aiProvider:'openai', endpoint})
       } else return
-      await chrome.storage.local.set({aiProvider:'openai', endpoint})
       close?.()
     } catch {
       setError('Could not save the endpoint. Please try again.')
@@ -115,36 +138,51 @@ export default function EndpointSettings({saved, storage, close, useNano}: Props
     }
   }
 
-  return <form className="ai-settings endpoint" autoComplete="off" onSubmit={event => {
+  const fallback = (!close || error) && <button type="button" className="secondary" disabled={!!busy}
+    onClick={useNano}>Use Gemini Nano</button>
+
+  if (!models) return <form className="ai-settings endpoint" autoComplete="off" onSubmit={event => {
     event.preventDefault()
-    void confirm()
+    if (!busy) void run('models')
   }}>
     <label>Base URL
       <input type="url" value={url} placeholder="http://localhost:11434/v1" required
         disabled={busy === 'saving'} spellCheck={false} onChange={e => {
-          invalidate()
+          cancel()
           setUrl(e.target.value)
-          setKey('')
-          setReuse(false)
-          setRemember(false)
-          setModels([])
+          setAllowHttp(false)
+          setAllowTransfer(false)
         }}/>
     </label>
-    <label>API key (optional)
-      <input type="password" value={key} autoComplete="off" maxLength={1024} disabled={busy === 'saving'}
-        placeholder={hasKey && reuse ? 'Key saved · Paste to replace' : 'Paste a key if required'}
-        onChange={e => {
-          invalidate()
-          setKey(e.target.value)
-          if (!e.target.value.trim()) setRemember(false)
-          setReuse(false)
-          setModels([])
-        }}/>
-    </label>
-    <RememberKey checked={rememberEndpoint} onChange={setRemember} disabled={busy === 'saving' || (!key.trim() && !(hasKey && reuse))}/>
+    <ApiKeyInput key={sameBase && hasKey ? saved.baseUrl : undefined}
+      label="API key (optional)" value={key} maxLength={1024} disabled={busy === 'saving'}
+      savedKeyLength={useSavedKey ? savedKeyLength : undefined} placeholder="Paste a key if required"
+      onChange={value => {
+        cancel()
+        setKey(value)
+        setKeyOrigin(target?.origin)
+        setAllowTransfer(false)
+        if (!value.trim()) setRemember(false)
+        setReuse(false)
+      }}/>
+    {changedOrigin && <div className="remember-key">
+      <label><input type="checkbox" checked={allowTransfer} disabled={!!busy}
+        onChange={event => setAllowTransfer(event.target.checked)}/>
+        Send this key to {target.origin}
+      </label>
+    </div>}
+    {target?.insecure && <div className="remember-key">
+      <label><input type="checkbox" checked={allowHttp} disabled={!!busy}
+        onChange={event => setAllowHttp(event.target.checked)}/>
+        Use unencrypted HTTP for {target.origin}
+      </label>
+      <p className="key-warning">Anyone who can see the traffic could read your key and goals. Use HTTPS when possible.</p>
+    </div>}
+    {(key.trim() || useSavedKey) &&
+      <RememberKey checked={rememberEndpoint} onChange={setRemember} disabled={busy === 'saving'}/>}
     {storage === 'unavailable' && <p role="status">The saved key is unavailable for this endpoint. Enter it again or remove it.</p>}
-    {storage && (storage === 'unavailable' || url === saved?.baseUrl) && <button type="button" className="remove-key" disabled={!!busy} onClick={async () => {
-      invalidate()
+    {storage && (storage === 'unavailable' || sameBase) && <button type="button" className="remove-key" disabled={!!busy} onClick={async () => {
+      cancel()
       setKey('')
       setReuse(false)
       setRemember(false)
@@ -154,24 +192,50 @@ export default function EndpointSettings({saved, storage, close, useNano}: Props
         setError('Could not remove the key. Try again.')
       }
     }}>Remove endpoint key</button>}
-    <div className="model-row">
-      <label>Model
-        <input type="text" list="model-options" value={model} required placeholder="Model ID"
-          disabled={busy === 'saving'} onChange={e => {invalidate(); setModel(e.target.value)}}/>
-      </label>
-      <datalist id="model-options">{models.map(id => <option key={id} value={id}/>)}</datalist>
-      <button type="button" className="secondary" disabled={!url.trim() || !!busy} onClick={() => run('models')}>
-        {busy === 'models' ? 'Loading…' : 'Load models'}
-      </button>
+    <ul className="ai-notes">
+      <li>Paste an HTTP or HTTPS URL, with or without /chat/completions.</li>
+      <li>Loading models sends your key to this server.</li>
+      <li>If there’s only one model, we’ll test it automatically with a sample goal.</li>
+      <li>Your provider may charge for requests.</li>
+    </ul>
+    {busy === 'models' && <p className="ai-check" role="status"><LoaderCircle size={16} aria-hidden/>Loading models…</p>}
+    {error && <p className="ai-error" role="alert"><X size={16} aria-hidden/>{error}</p>}
+    <div className="ai-actions">
+      {busy === 'models'
+        ? <button key="cancel" type="button" className="secondary" onClick={cancel}>Cancel loading</button>
+        : <button className="primary" disabled={!url.trim() || !!busy || needsConsent}>Load models</button>}
+      {storageChange && <button type="button" className="secondary" disabled={!!busy} onClick={confirm}>Save preference</button>}
+      {fallback}
     </div>
-    {!!models.length && !proof && <p role="status">{models.length} models available. Select one or type its ID.</p>}
-    {!proof && <p>Use HTTPS or localhost. Loading models and running tests send your key to this server. Planning also sends your goal or list and focus time. Charges may apply.</p>}
-    {busy === 'test' && <p role="status">Checking connection and breaking down a sample goal…</p>}
+  </form>
+
+  return <form className="ai-settings endpoint" autoComplete="off" onSubmit={event => {
+    event.preventDefault()
+    if (proof) void confirm()
+  }}>
+    <div className="endpoint-server">
+      <p>{url}</p>
+      <button type="button" disabled={busy === 'saving'} onClick={() => {
+        choose('')
+        setModels(undefined)
+      }}>Edit connection</button>
+    </div>
+    <label>Model
+      <select value={model} required disabled={busy === 'saving'} onChange={e => choose(e.target.value)}>
+        <option value="">Choose a model</option>
+        {models.map(id => <option key={id} value={id}>{id}</option>)}
+      </select>
+    </label>
+    <ul className="ai-notes">
+      {!proof && !busy && <li>We’ll test your choice with a sample goal.</li>}
+      <li>When you plan, this server gets your goal or list and your focus time.</li>
+    </ul>
+    {busy === 'test' && <p className="ai-check" role="status"><LoaderCircle size={16} aria-hidden/>Trying a sample goal…</p>}
     {proof && <>
       <p className="verified" role="status"><CircleCheck size={16}/> Connected · {proof.stepCount} sample tasks</p>
       <div className="search-test">
         <span role="status" className={searchStatus?.passed ? 'passed' : undefined}>
-          {busy === 'search' ? 'Checking the latest Python release…'
+          {busy === 'search' ? <span className="ai-check"><LoaderCircle size={16} aria-hidden/>Checking the latest Python release…</span>
             : searchStatus?.message ?? <>Optional<br/>May check GitHub</>}
         </span>
         <button type="button" className="secondary" disabled={busy === 'saving'}
@@ -180,14 +244,12 @@ export default function EndpointSettings({saved, storage, close, useNano}: Props
         </button>
       </div>
     </>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p className="ai-error" role="alert"><X size={16} aria-hidden/>{error}</p>}
     <div className="ai-actions">
-      {busy === 'test' || busy === 'models'
-        ? <button type="button" className="secondary" onClick={cancel}>Cancel {busy === 'test' ? 'test' : 'loading'}</button>
-        : <button type="button" className="secondary" disabled={!!busy || !url.trim() || !model.trim()}
-            onClick={() => run('test')}><ListChecks size={16}/> Run AI test</button>}
-      <button className="primary" disabled={(!proof && !unchanged) || (!!busy && busy !== 'search')}>Save preference</button>
+      {busy === 'test' && <button type="button" className="secondary" onClick={() => choose('')}>Cancel test</button>}
+      {error && !proof && <button type="button" className="secondary" onClick={() => run('test')}>Try again</button>}
+      <button className="primary" disabled={!proof || (!!busy && busy !== 'search')}>Save preference</button>
+      {fallback}
     </div>
-    {!close && <button type="button" onClick={useNano}>Use Gemini Nano</button>}
   </form>
 }

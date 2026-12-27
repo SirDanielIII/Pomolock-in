@@ -169,15 +169,6 @@
 
 .goal-progress svg {
   flex: none;
-  color: var(--accent);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .goal-progress svg { animation: goal-spin 1s linear infinite; }
-}
-
-@keyframes goal-spin {
-  to { transform: rotate(1turn); }
 }
 
 .goals-list {

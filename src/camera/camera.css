@@ -1,5 +1,4 @@
 .camera-stats,
-.camera-calibration,
 .camera-reminder {
   display: flex;
   align-items: center;
@@ -53,9 +52,16 @@
   font-size: 14px;
 }
 
+.camera-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  gap: 8px;
+}
+
 .camera-action {
-  flex: 1 0 auto;
-  padding: 0 12px;
+  flex: 1 0 118px;
+  padding: 0 7px;
   height: 38px;
   border-radius: 10px;
   background: var(--mint);
@@ -64,6 +70,7 @@
   gap: 6px;
 }
 
+.camera-action:first-child { background: var(--soft); color: inherit; border: 1px solid var(--line); }
 .camera-action:hover { box-shadow: inset 0 0 0 1px var(--accent); }
 
 .camera-options {
@@ -109,23 +116,21 @@
   .camera-notes span { width: 100%; padding-left: 24px; }
 }
 .camera-calibrated { color: var(--accent); font-size: 13px; }
-.camera-calibration { margin-top: 10px; color: var(--muted); font-size: 13px; }
-.camera-calibration button { flex: none; padding-inline: 10px; height: 34px; font-size: 13px; }
-
-.camera-tuning {
+.calibration-result {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-top: 12px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  color: var(--muted);
+  color: var(--accent);
   font-size: 13px;
+  font-weight: 650;
 }
-
-.tuning-summary, .tuning-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.tuning-summary strong, .tuning-summary button { color: var(--accent); }
-.tuning-summary button { margin-left: auto; }
-.camera-tuning p { margin: 6px 0 10px; font-size: 13px; }
-.tuning-actions button { min-height: 34px; height: auto; padding: 6px 10px; font-size: 13px; }
+.calibration-result div { margin-left: auto; display: flex; gap: 12px; flex-wrap: wrap; }
+.calibration-result small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
+.calibration-result button { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.calibration-result button:hover { color: var(--accent); }
+.camera-panel .camera-defaults { margin-top: 8px; font-size: 13px; }
 
 .camera-privacy {
   display: flex;

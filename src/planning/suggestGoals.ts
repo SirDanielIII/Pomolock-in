@@ -1,4 +1,5 @@
-import {parseTasks, planningPrompt} from './tasks.ts'
+import {parseTasks, planningPrompt, samplePrompt, validateSample} from './tasks.ts'
+import {askNano, nanoAvailability, type NanoState} from './nano.ts'
 import {askEndpoint} from './endpoint.ts'
 import {readKey} from './credentials.ts'
 
@@ -6,8 +7,9 @@ export const providerNames = {api: 'Gemini API', nano: 'Gemini Nano', openai: 'O
 export type Provider = keyof typeof providerNames
 export type Plan = {
   steps: string[]
-  source: (typeof providerNames)[Provider] | 'Local template'
+  source?: (typeof providerNames)[Provider]
   notice?: string
+  offerNano?: Exclude<NanoState, 'unavailable'>
 }
 
 // Follow Google's lightweight model family without spending a request on model discovery.
@@ -54,10 +56,10 @@ async function askCloud(prompt: string, key: string, signal: AbortSignal) {
     }),
   })
   if (!response.ok) {
-    if ([400, 401, 403].includes(response.status)) return { notice: 'Google rejected the request. Check your API key in Settings.' }
+    if ([400, 401, 403].includes(response.status)) return { notice: 'Google rejected the request. Check that your key is valid and has access to the Gemini API.' }
     if (response.status === 429) {
       await rememberRateLimit(response, key)
-      return { notice: 'Gemini API usage limit reached. Switching to local planning.' }
+      return { notice: 'Gemini API usage limit reached.' }
     }
     return { notice: 'Gemini API unavailable.' }
   }
@@ -70,56 +72,15 @@ async function askCloud(prompt: string, key: string, signal: AbortSignal) {
   return { answer: parts.filter(part => !part.thought).map(part => part.text).join('\n') }
 }
 
-type LanguageModelAPI = {
-  availability(): Promise<'unavailable' | 'downloadable' | 'downloading' | 'available'>
-  create(options: {
-    signal?: AbortSignal
-    monitor(monitor: EventTarget): void
-  }): Promise<{
-    prompt(text: string, options: { signal?: AbortSignal }): Promise<string>
-    destroy(): void
-  }>
-}
-
-// The Prompt API is optional. Chrome handles the on-device Gemini Nano model.
-async function askNano(prompt: string, signal: AbortSignal, progress: (status: string) => void) {
-  const model = (globalThis as { LanguageModel?: LanguageModelAPI }).LanguageModel
-  const state = await model?.availability()
-  if (!model || state === 'unavailable') throw new Error('On-device AI is unavailable in this browser.')
-  signal.throwIfAborted()
-  if (state !== 'available') progress('Preparing the Gemini Nano download…')
-  const session = await model.create({
-    signal,
-    monitor(monitor) {
-      monitor.addEventListener('downloadprogress', event => {
-        const percentage = Math.round((event as ProgressEvent).loaded * 100)
-        progress(`Downloading Gemini Nano · ${percentage}%`)
-      })
-    },
-  })
+export async function checkGeminiKey(key: string, signal: AbortSignal) {
+  const result = await askCloud(samplePrompt, key, signal).catch(() => ({notice:'Could not reach the Gemini API.'}))
+  if (!('answer' in result)) return result.notice
   try {
-    progress('Planning with Gemini Nano…')
-    const answer = (await session.prompt(prompt, { signal })).trim()
-    if (!answer) throw new Error('The model returned no answer.')
-    return answer
-  } finally {
-    session.destroy()
+    validateSample(result.answer ?? '')
+    return ''
+  } catch {
+    return 'Gemini API did not return a usable sample plan.'
   }
-}
-
-// Give users without the Prompt API an editable starting point, clearly labeled as a template.
-function template(input: string | string[]) {
-  const topic = (typeof input === 'string' ? input : input[input.length - 1]).slice(0, 140)
-  if (Array.isArray(input)) return [`Review “${topic}” and note any gaps`]
-  let steps = ['Define what done looks like', 'Gather the materials', 'Complete the first pass', 'Check the result']
-  if (/\b(study|learn|revise|exam|quiz)\b/i.test(topic)) {
-    steps = ['List the key concepts', 'Write a practice question for each', 'Answer from memory', 'Review any mistakes']
-  } else if (/\b(write|report|essay|presentation|slides)\b/i.test(topic)) {
-    steps = ['Outline three main points', 'Find supporting examples', 'Draft each section', 'Edit for clarity']
-  } else if (/\b(code|implement|fix|bug|build)\b/i.test(topic)) {
-    steps = ['Describe the expected behavior', 'Write a test case', 'Make the smallest working change', 'Run the tests']
-  }
-  return steps.map(step => `${step} · ${topic}`)
 }
 
 export async function suggestGoals(
@@ -128,6 +89,7 @@ export async function suggestGoals(
   signal: AbortSignal,
   progress: (status: string) => void,
   provider: Provider,
+  allowDownload = false,
 ): Promise<Plan> {
   signal.throwIfAborted()
   const prompt = planningPrompt(input, minutes)
@@ -151,7 +113,7 @@ export async function suggestGoals(
       const {geminiKey, geminiRetryAt} = await geminiCredentials()
       signal.throwIfAborted()
       if (geminiRetryAt && geminiRetryAt > Date.now()) {
-        notice = 'Gemini API usage limit reached. Using local planning for now.'
+        notice = 'Gemini API usage limit reached.'
       } else if (geminiKey) {
         progress('Planning with the Gemini API…')
         const result = await askCloud(prompt, geminiKey, signal)
@@ -159,18 +121,29 @@ export async function suggestGoals(
         const steps = parse(result.answer ?? '')
         if (steps.length) return { steps, source: 'Gemini API' }
         notice = result.notice ?? 'Gemini API returned no usable suggestions.'
+      } else {
+        notice = 'Add your Gemini API key in Settings.'
       }
     } catch {
       signal.throwIfAborted()
       notice = 'Could not reach the Gemini API.'
     }
   }
-  try {
-    const steps = parse(await askNano(prompt, signal, progress))
-    signal.throwIfAborted()
-    if (steps.length) return { steps, source: 'Gemini Nano', notice }
-  } catch {
-    signal.throwIfAborted()
+  const state = await nanoAvailability()
+  signal.throwIfAborted()
+  if (state !== 'unavailable') {
+    if (provider !== 'nano' || (state !== 'available' && !allowDownload)) {
+      return {steps:[], notice, offerNano:state}
+    }
+    try {
+      const steps = parse(await askNano(prompt, signal, progress, state, allowDownload))
+      signal.throwIfAborted()
+      if (steps.length) return {steps, source:'Gemini Nano'}
+      notice = 'Nano didn’t return any suggestions.'
+    } catch {
+      signal.throwIfAborted()
+      notice = 'Nano couldn’t make a plan. Try again or change providers.'
+    }
   }
-  return { steps: template(input), source: 'Local template', notice: notice ?? 'Gemini Nano unavailable.' }
+  return {steps:[], notice:notice ?? 'Nano isn’t available in this browser.'}
 }

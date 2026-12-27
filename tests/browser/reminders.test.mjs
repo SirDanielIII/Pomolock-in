@@ -41,8 +41,7 @@ test('camera reminders, site pauses and goal mismatches show a dismissible windo
   await page.getByText('Manage sites').click()
   await page.getByRole('button', {name:'Streaming', exact:true}).click()
   await page.getByRole('checkbox', {name:/Remind me when/}).check()
-  await page.getByRole('button', {name:'Save sites'}).click()
-  await page.locator('.guard details:not([open])').waitFor()
+  await page.getByRole('textbox', {name:'Always allow'}).fill('music.youtube.com')
   await page.getByRole('switch', {name:'Site reminders'}).click()
   await send('start')
   const away = popup()
@@ -57,12 +56,15 @@ test('camera reminders, site pauses and goal mismatches show a dismissible windo
   await site.goto('https://example.org/')
   const goal = await check
   await goal.getByText('Quick focus check').waitFor()
+  assert.equal(site.isClosed(), false)
   assert.equal((await send('get')).timer.timerRunning,true)
   await Promise.all([goal.waitForEvent('close'), goal.getByText('Dismiss').click()])
   await site.bringToFront()
+  await site.goto('https://music.youtube.com/')
+  assert.equal((await send('get')).timer.timerRunning, true)
   const pause = popup()
   // An absolute DNS name must match the preset with or without its final dot.
-  await site.goto('https://www.twitch.tv./')
+  await Promise.all([site.waitForEvent('close'), site.goto('https://www.twitch.tv./', {waitUntil:'commit'})])
   const paused = await pause
   await paused.getByRole('heading', {name:'Focus paused'}).waitFor()
   assert.equal((await send('get')).timer.timerRunning,false)

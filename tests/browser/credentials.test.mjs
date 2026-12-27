@@ -7,11 +7,19 @@ const endpoint = {baseUrl, model:'test', protocol:'chat/completions', requiresKe
 const legacy = {geminiKey:'old-gemini-value', endpointKey:{baseUrl, key:'old-endpoint-value'}}
 const names = Object.keys(legacy)
 
+function blockRequests({context, errors}) {
+  return context.route(/^https?:\/\//, route => {
+    errors.push('Unexpected request to ' + new URL(route.request().url()).origin)
+    return route.abort()
+  })
+}
+
 test('startup encrypts both legacy credentials before the planner opens, including an inactive provider', async t => {
   const browser = await launchExtension(t, {persistent:true})
   const seed = await browser.open('index.html')
   await seed.evaluate(data => chrome.storage.local.set(data), {...legacy, endpoint, aiProvider:'nano'})
   const restarted = await browser.restart()
+  await blockRequests(restarted)
   const page = await restarted.open('index.html')
   const local = await waitForExtension(page, async () => {
     const stored = await chrome.storage.local.get(null)
@@ -55,13 +63,9 @@ test('startup encrypts both legacy credentials before the planner opens, includi
 })
 
 test('damaged credentials, an endpoint path change and a lost profile key prompt for re-entry', async t => {
-  const {context, open} = await launchExtension(t)
-  const requests = []
-  await context.route(/^https?:\/\//, route => {
-    requests.push(route.request().url())
-    return route.abort()
-  })
-  const page = await open('workspace.html')
+  const browser = await launchExtension(t)
+  await blockRequests(browser)
+  const page = await browser.open('workspace.html')
   const set = data => page.evaluate(data => chrome.storage.local.set(data), data)
   await set({...legacy, endpoint, aiProvider:'api'})
   await page.getByRole('button', {name:'Plan with AI'}).click()
@@ -94,12 +98,12 @@ test('damaged credentials, an endpoint path change and a lost profile key prompt
   await dialog.getByRole('button', {name:'Remove key', exact:true}).click()
   await dialog.waitFor({state:'hidden'})
   assert.deepEqual(await page.evaluate(names => chrome.storage.local.get(names), names), {})
-  assert.deepEqual(requests, [])
 })
 
 test('opting out removes the remembered copy even if the session write is interrupted', async t => {
-  const {open} = await launchExtension(t)
-  const page = await open('index.html')
+  const browser = await launchExtension(t)
+  await blockRequests(browser)
+  const page = await browser.open('index.html')
   await page.evaluate(key => chrome.storage.local.set({geminiKey:key}), legacy.geminiKey)
   const click = name => page.getByRole('button', {name, exact:true}).click()
   await click('Settings')
@@ -114,8 +118,15 @@ test('opting out removes the remembered copy even if the session write is interr
 })
 
 test('unavailable encryption never persists plaintext and still allows a session-only key', async t => {
-  const {open} = await launchExtension(t)
-  const page = await open('workspace.html', page => page.addInitScript(() => {
+  const browser = await launchExtension(t)
+  await blockRequests(browser)
+  const calls = []
+  await browser.context.route('https://generativelanguage.googleapis.com/**', route => {
+    calls.push(route.request().headers()['x-goog-api-key'])
+    const text = 'Outline the solar eclipse slides\nDraw the Moon'
+    return route.fulfill({json:{candidates:[{content:{parts:[{text}]}}]}})
+  })
+  const page = await browser.open('workspace.html', page => page.addInitScript(() => {
     indexedDB.open = () => { throw new Error('Storage unavailable') }
   }))
   await page.evaluate(data => chrome.storage.local.set(data), legacy)
@@ -133,6 +144,7 @@ test('unavailable encryption never persists plaintext and still allows a session
   await remember.uncheck()
   await click('Save key')
   await page.getByRole('button', {name:'Break down goal'}).waitFor()
+  assert.deepEqual(calls, ['new-test-key'])
   assert.deepEqual(await page.evaluate(names => chrome.storage.session.get(names), names), {geminiKey:'new-test-key'})
   assert.deepEqual(await page.evaluate(names => chrome.storage.local.get(names), names), {})
 })

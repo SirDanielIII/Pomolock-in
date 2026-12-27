@@ -4,6 +4,12 @@ import { suggestGoals } from '../../src/planning/suggestGoals.ts'
 
 const suggest = (input, provider = 'nano') => suggestGoals(input, 25, new AbortController().signal, () => {}, provider)
 
+function assertNoSuggestions(result) {
+  assert.deepEqual(result.steps, [])
+  assert.equal(result.source, undefined)
+  assert.ok(result.notice)
+}
+
 test('on-device planning uses the focus duration, strips list markers and returns one next task', async t => {
   const prompts = []
   let destroyed = 0
@@ -27,10 +33,8 @@ test('on-device planning uses the focus duration, strips list markers and return
   assert.equal(destroyed, 2)
 })
 
-test('an unavailable or failed model gives labeled local templates and releases its session', async t => {
-  const local = await suggest('Study')
-  assert.equal(local.source, 'Local template')
-  assert.ok(local.steps.length > 1)
+test('an unavailable or failed model returns no suggestions and releases its session', async t => {
+  assertNoSuggestions(await suggest('Study'))
   let destroyed = false
   globalThis.LanguageModel = {
     availability: async () => 'available',
@@ -40,10 +44,24 @@ test('an unavailable or failed model gives labeled local templates and releases 
     }),
   }
   t.after(() => { delete globalThis.LanguageModel })
-  const failure = await suggest(['Draft', 'Proofread'])
-  assert.equal(failure.source, 'Local template')
-  assert.match(failure.steps[0], /Proofread/)
+  assertNoSuggestions(await suggest(['Draft', 'Proofread']))
   assert.equal(destroyed, true)
+})
+
+test('a remote failure never creates a Nano session, even if already downloaded', async t => {
+  cloud(t, async () => new Response(null, {status:503}))
+  const create = t.mock.fn()
+  t.after(() => { delete globalThis.LanguageModel })
+  for (const state of ['available', 'downloadable', 'downloading']) {
+    globalThis.LanguageModel = {availability:async () => state, create}
+    for (const provider of ['openai', 'api']) {
+      const plan = await suggest('Study', provider)
+      assert.equal(plan.offerNano, state)
+      assertNoSuggestions(plan)
+    }
+    if (state !== 'available') assert.equal((await suggest('Study')).offerNano, state)
+  }
+  assert.equal(create.mock.callCount(), 0)
 })
 
 test('canceling a model download never adds a fallback suggestion', async t => {
@@ -57,7 +75,7 @@ test('canceling a model download never adds a fallback suggestion', async t => {
     },
   }
   t.after(() => { delete globalThis.LanguageModel })
-  await assert.rejects(suggestGoals('Study', 40, controller.signal, text => progress.push(text), 'nano'), { name: 'AbortError' })
+  await assert.rejects(suggestGoals('Study', 40, controller.signal, text => progress.push(text), 'nano', true), { name: 'AbortError' })
   assert.match(progress[0], /download/)
 })
 
@@ -85,22 +103,22 @@ test('cloud planning ignores internal thoughts and uses a single next step', asy
   assert.match(options.body, /Read.*Write/)
 })
 
-test('a missing key stays local even when the API is preferred', async t => {
+test('a missing key produces no requests or suggestions', async t => {
   const request = cloud(t, async () => {}, '')
   const result = await suggest('Study', 'api')
   assert.equal(request.mock.callCount(), 0)
-  assert.equal(result.source, 'Local template')
+  assertNoSuggestions(result)
 })
 
-test('an unavailable Flash-Lite model falls back locally without trying a higher tier', async t => {
+test('an unavailable Flash-Lite model stops planning without trying a higher tier', async t => {
   const request = cloud(t, async () => new Response(null, {status:404}))
   const result = await suggest('Study', 'api')
-  assert.equal(result.source, 'Local template')
+  assertNoSuggestions(result)
   assert.equal(request.mock.callCount(), 1)
   assert.equal(new URL(request.mock.calls[0].arguments[0]).pathname, '/v1beta/models/gemini-flash-lite-latest:generateContent')
 })
 
-test('rejected, incomplete, malformed and failed responses fall back without disclosing credentials', async t => {
+test('rejected, incomplete, malformed and failed responses provide no suggestions or credentials', async t => {
   const responses = [
     () => new Response('synthetic-key', {status:403}),
     () => new Response(null, {status:503}),
@@ -113,8 +131,7 @@ test('rejected, incomplete, malformed and failed responses fall back without dis
   cloud(t, async () => responses.shift()())
   while (responses.length) {
     const result = await suggest('Study', 'api')
-    assert.equal(result.source, 'Local template')
-    assert.ok(result.notice)
+    assertNoSuggestions(result)
     assert.doesNotMatch(JSON.stringify(result), /synthetic-key/)
   }
 })
@@ -128,12 +145,12 @@ test('quota errors respect Retry-After and RetryInfo, with a one-minute default'
   async function check(delay, retry, body) {
     response = new Response(body, { status: 429, headers: retry ? { 'Retry-After': retry } : {} })
     const result = await suggest('Study', 'api')
-    assert.equal(result.source, 'Local template')
+    assertNoSuggestions(result)
     assert.match(result.notice, /limit reached/)
     expected++
     assert.equal(request.mock.callCount(), expected)
     now += delay - 1
-    assert.equal((await suggest(['Review'], 'api')).source, 'Local template')
+    assertNoSuggestions(await suggest(['Review'], 'api'))
     assert.equal(request.mock.callCount(), expected)
     now++
     assert.equal((await chrome.storage.session.get()).geminiRetryAt, now)

@@ -1,4 +1,4 @@
-import {parseTasks, planningPrompt} from './tasks.ts'
+import {samplePrompt, validateSample} from './tasks.ts'
 import {verifyPythonCitation} from './pythonCitation.ts'
 import {answerText, searchEvidence, type Completion, type Protocol, type SearchProof} from './completion.ts'
 import {readEndpointKey} from './credentials.ts'
@@ -18,18 +18,28 @@ export function normalizeBase(input: string) {
   } catch {
     throw new Error('Enter a complete base URL, including the protocol.')
   }
-  const loopback = ['localhost', '127.0.0.1'].includes(url.hostname)
-  if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) {
-    throw new Error('Use HTTPS for remote servers. HTTP is available on localhost.')
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error('Enter an HTTP or HTTPS URL.')
   }
   if (url.username || url.password || /[?#]/.test(input) || url.hostname.includes('*')) {
     throw new Error('Remove credentials, wildcards, query strings and fragments from the URL.')
   }
-  const base = url.href.replace(/\/+$/, '')
-  if (/\/(responses|chat\/completions|models)$/i.test(base)) {
+  const path = url.pathname.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '').replace(/\/+$/, '')
+  if (/\/(responses|chat\/completions|models)$/i.test(path)) {
     throw new Error('Enter the base path, for example /v1, without the operation name.')
   }
-  return base
+  return url.origin + path
+}
+
+// Accept a raw token or a copied Authorization header without doubling "Bearer".
+export function normalizeEndpointKey(input: string) {
+  const value = input.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').trim()
+  if (!value) return ''
+  const token = value.replace(/^(?:authorization:\s*)?bearer(?:\s+|$)/i, '').replace(/\s/g, '')
+  if (!/^[!-~]+$/.test(token)) {
+    throw new Error('Paste the API key as plain text, without formatting.')
+  }
+  return token
 }
 
 function permissionFor(normalizedBase: string) {
@@ -61,7 +71,7 @@ export function endpointClient(baseUrl: string, key: string, signal: AbortSignal
   if (key) headers.Authorization = 'Bearer ' + key
   async function request(path:string, body?:object) {
     if (!await chrome.permissions.contains(permissionFor(base))) {
-      throw new Error('Host permission is missing. Run the AI test to grant access.')
+      throw new Error('Host permission is missing. Load models again to grant access.')
     }
     const response = await fetch(base + '/' + path, {
       method:body ? 'POST' : 'GET',
@@ -75,10 +85,15 @@ export function endpointClient(baseUrl: string, key: string, signal: AbortSignal
   }
 
   async function models() {
-    const data: {data?:{id:string}[]} = await request('models')
-    const ids = data.data?.map(item => item.id).filter(id => typeof id === 'string' && id.trim())
-    if (!ids?.length) throw new Error('No models found. You can enter a model ID manually.')
-    return [...new Set(ids)].sort()
+    const result: {data?:{id?:string}[]} = await request('models')
+    const ids = new Set<string>()
+    if (Array.isArray(result?.data)) {
+      for (const item of result.data) {
+        if (typeof item?.id === 'string' && item.id.trim()) ids.add(item.id.trim())
+      }
+    }
+    if (!ids.size) throw new Error('No models found. Check the URL and make sure your server has a model available.')
+    return [...ids].sort()
   }
 
   function complete(protocol: Protocol, model:string, prompt:string, search = false): Promise<Completion> {
@@ -88,31 +103,18 @@ export function endpointClient(baseUrl: string, key: string, signal: AbortSignal
   }
 
   async function test(model:string): Promise<PlanningProof> {
-    const sample = 'Prepare a short class presentation about solar eclipses'
-    const prompt = planningPrompt(sample, 20)
     let protocol: Protocol = 'chat/completions'
     let result: Completion
     try {
-      result = await complete(protocol, model, prompt)
+      result = await complete(protocol, model, samplePrompt)
     } catch (error) {
       if (!(error instanceof RequestError) || ![400,404,405,422,501].includes(error.status)) throw error
       signal.throwIfAborted()
       protocol = 'responses'
-      result = await complete(protocol, model, prompt)
+      result = await complete(protocol, model, samplePrompt)
     }
     const answer = answerText(result, protocol)
-    // A successful HTTP response can still be an echo, refusal or unrelated text.
-    const steps = parseTasks(answer)
-      .map(step => step.toLowerCase().replace(/\s+/g, ' ').replace(/[.!]+$/, ''))
-      .filter(step => /\p{L}.*\s+.*\p{L}/u.test(step) && !/https?:\/\//.test(step) &&
-        !step.endsWith(':') && !step.includes(sample.toLowerCase()) &&
-        !/^(?:here (?:is|are)|sure\b|i (?:cannot|can['’]t|am unable)|sorry\b)/.test(step))
-    const distinct = new Set(steps)
-    if (answer.includes(prompt) || distinct.size < 2 || !steps.some(step =>
-      /\b(solar|eclipses?|moon|sun|slides?|presentation|diagrams?|rehearse|outline|script|delivery)\b/i.test(step))) {
-      throw new Error('Connected, but the model did not return two distinct tasks for the sample presentation.')
-    }
-    return {protocol, stepCount:distinct.size}
+    return {protocol, stepCount:validateSample(answer)}
   }
 
   async function testSearch(protocol: Protocol, model:string): Promise<SearchProof> {

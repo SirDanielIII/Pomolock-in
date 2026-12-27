@@ -3,24 +3,27 @@ import test from 'node:test'
 import {allowedPresets} from '../../src/sites/rules.ts'
 import {launchExtension} from './extension.mjs'
 
-test('site reminders start off and only pause on sites the user selects', async t => {
+test('site reminders start off and save presets and typed changes automatically', async t => {
   const {open} = await launchExtension(t)
   const page = await open('workspace.html')
   const reminders = page.getByRole('switch', {name:'Site reminders'})
-  const blocked = page.getByRole('textbox', {name:'Pause on', exact:true})
+  const blocked = page.getByRole('textbox', {name:'Close tabs for', exact:true})
+  const allowed = page.getByRole('textbox', {name:'Always allow'})
+  const checkGoals = page.getByRole('checkbox', {name:/Remind me when/})
   const button = name => page.getByRole('button', {name, exact:true})
   assert.equal(await reminders.getAttribute('aria-checked'), 'false')
   await reminders.click()
   await page.locator('.guard details[open]').waitFor()
   assert.equal(await blocked.inputValue(), '')
-  assert.equal(await page.getByRole('textbox', {name:'Always allow'}).inputValue(), '')
-  assert.equal(await page.getByRole('checkbox', {name:/Remind me when/}).isChecked(), false)
+  assert.equal(await allowed.inputValue(), '')
+  assert.equal(await checkGoals.isChecked(), false)
+  assert.equal(await page.locator('.guard').getByRole('button', {name:/Save|Cancel/}).count(), 0)
+  for (const field of [blocked, allowed]) assert.equal(await field.getAttribute('rows'), '5')
   for (const name of ['Social media', 'Streaming', 'Gaming', 'Entertainment', 'Google Workspace', 'Microsoft 365']) {
     assert.equal(await button(name).getAttribute('aria-pressed'), 'false')
   }
   await button('Streaming').click()
-  await button('Save sites').click()
-  await page.locator('.guard details:not([open])').waitFor()
+  assert.ok(await blocked.isVisible())
   await page.reload()
   await page.getByText('Manage sites').click()
   await page.getByRole('button', {name:'Streaming', pressed:true}).waitFor()
@@ -28,11 +31,15 @@ test('site reminders start off and only pause on sites the user selects', async 
   assert.match(await blocked.inputValue(), /youtube\.com/)
   assert.doesNotMatch(await blocked.inputValue(), /tiktok\.com/)
   await button('Streaming').click()
-  await button('Save sites').click()
-  await page.locator('.guard details:not([open])').waitFor()
-  const saved = await page.evaluate(async () => (await chrome.storage.local.get('rules')).rules)
-  assert.equal(saved.blocked, '')
-  assert.equal(saved.allowed, '')
+  assert.equal(await blocked.inputValue(), '')
+  await blocked.pressSequentially('news.example, video.example')
+  await allowed.fill('work.news.example')
+  await checkGoals.check()
+  await page.reload()
+  await page.getByText('Manage sites').click()
+  assert.equal(await blocked.inputValue(), 'news.example, video.example')
+  assert.equal(await allowed.inputValue(), 'work.news.example')
+  assert.equal(await checkGoals.isChecked(), true)
 })
 
 test('webcam, planning and site editing can expand together, preserving the timer and custom domains', async t => {
@@ -54,28 +61,36 @@ test('webcam, planning and site editing can expand together, preserving the time
   await click('Plan with AI')
   await page.getByLabel('Gemini API key', {exact:true}).waitFor()
   await page.getByText('Manage sites').click()
-  const blocked = page.getByRole('textbox', {name:'Pause on', exact:true})
+  const blocked = page.getByRole('textbox', {name:'Close tabs for', exact:true})
   assert.equal(await blocked.inputValue(), 'my.example')
   await click('Streaming')
   await click('Social media')
   assert.match(await blocked.inputValue(), /my\.example.*youtube\.com.*instagram\.com/)
   assert.deepEqual(await positions(),before)
   await click('Start preview')
-  await page.getByText('Preview only').waitFor()
-  for (const width of [360, 760, 768, 915, 1280]) {
+  await page.getByText('No face detected', {exact:true}).waitFor()
+  for (const width of [360, 760, 761, 915, 1023, 1024, 1280]) {
     await page.setViewportSize({width,height:720})
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(width))
+    const [goals, camera, sites] = await page.evaluate(() => ['.goals','#webcam','.guard']
+      .map(selector => document.querySelector(selector).getBoundingClientRect().toJSON()))
+    if (width <= 760) {
+      assert.ok(camera.bottom <= goals.top && goals.bottom <= sites.top)
+    } else {
+      assert.ok(goals.right <= camera.left && camera.width > goals.width)
+      assert.equal(goals.top, camera.top)
+      if (width <= 1023) assert.ok(goals.bottom <= sites.top && sites.right <= camera.left)
+      else {
+        assert.ok(camera.right <= sites.left)
+        assert.ok(Math.abs(camera.left + camera.width / 2 - width / 2) < 1)
+      }
+    }
   }
   await click('Stop preview')
-  await click('Cancel')
-  await page.getByText('Manage sites').click()
-  assert.equal(await blocked.inputValue(), 'my.example')
-  await click('Streaming')
   await click('Remove all defaults')
   assert.equal(await blocked.inputValue(), 'my.example')
   await click('Streaming')
-  await click('Save sites')
-  await page.locator('.guard details:not([open])').waitFor()
+  await page.getByText('Manage sites').click()
   const saved = await page.evaluate(async () => (await chrome.storage.local.get('rules')).rules)
   assert.match(saved.blocked, /my\.example.*youtube\.com/)
   assert.doesNotMatch(saved.blocked, /instagram\.com/)
@@ -87,8 +102,6 @@ test('webcam, planning and site editing can expand together, preserving the time
   for (const domain of ['my.example', 'messenger.com', 'pluto.tv', 'roblox.com', 'imgur.com']) {
     assert.ok(merged.includes(domain), domain)
   }
-  await click('Save sites')
-  await page.locator('.guard details:not([open])').waitFor()
   await page.reload()
   await page.getByText('Manage sites').click()
   assert.equal(await blocked.inputValue(), merged.join(', '))
@@ -115,15 +128,13 @@ test('upgrading clears the old suite defaults and keeps explicit opt-ins after r
     await button(name).click()
   }
   assert.equal(await allowed.inputValue(), previous)
-  await button('Save sites').click()
-  await page.locator('.guard details:not([open])').waitFor()
   await page.reload()
   await page.getByText('Manage sites').click()
   for (const name of ['Google Workspace', 'Microsoft 365']) {
     await page.getByRole('button', {name, pressed:true}).waitFor()
   }
   assert.equal(await allowed.inputValue(), previous)
-  assert.equal(await page.getByRole('textbox', {name:'Pause on'}).inputValue(), 'my.example')
+  assert.equal(await page.getByRole('textbox', {name:'Close tabs for'}).inputValue(), 'my.example')
   assert.equal(await page.getByRole('checkbox', {name:/Remind me when/}).isChecked(), true)
   await button('Microsoft 365').click()
   assert.doesNotMatch(await allowed.inputValue(), /sharepoint\.com/)

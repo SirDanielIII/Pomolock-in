@@ -23,10 +23,8 @@ mountApp('workspace', function Workspace({timer, controls, openPlanningSettings,
       {controls}
       <Summary timer={timer}/>
     </div>
+    <Goals minutes={durationMinutes(timer.workDuration)} openPlanningSettings={openPlanningSettings}/>
     <Camera {...camera}/>
-    <div className="planning">
-      <Goals minutes={durationMinutes(timer.workDuration)} openPlanningSettings={openPlanningSettings}/>
-      <SiteGuard/>
-    </div>
+    <SiteGuard/>
   </>
 })

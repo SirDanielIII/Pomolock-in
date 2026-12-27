@@ -34,4 +34,5 @@ export function showReminder(event: TimerEvent | 'goal', title: string, message:
     ? undefined
     : {event, title, message, expires:Date.now() + 30_000}
   pending = pending.then(() => present(reminder)).catch(error => console.warn('Reminder unavailable', error))
+  return pending
 }

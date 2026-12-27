@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import test from 'node:test'
-import {askEndpoint, endpointClient, normalizeBase, requestAccess} from '../../src/planning/endpoint.ts'
+import {askEndpoint, endpointClient, normalizeBase, normalizeEndpointKey, requestAccess} from '../../src/planning/endpoint.ts'
 import {searchEvidence} from '../../src/planning/completion.ts'
 import {verifyPythonCitation} from '../../src/planning/pythonCitation.ts'
 
@@ -18,32 +18,61 @@ function mockChrome(t) {
   return grant
 }
 
-test('accepts a custom local path and rejects credentials, queries and remote HTTP', () => {
+test('accepts HTTP and HTTPS paths and rejects credentials, queries and unsupported protocols', () => {
   assert.equal(normalizeBase(' http://localhost:8080/custom/v1/ '), 'http://localhost:8080/custom/v1')
   assert.equal(normalizeBase('https://api.openai.com/v1/'), 'https://api.openai.com/v1')
   for (const invalid of ['', 'file:///v1', 'https://key@example.org/', 'https://example.org/?token=x',
-    'http://example.org/v1', 'https://example.org/v1/chat/completions', 'http://localhost:1234/models']) {
+    'ftp://example.org/v1', 'https://example.org/v1/responses', 'http://localhost:1234/models']) {
     assert.throws(() => normalizeBase(invalid))
   }
 })
 
-test('runtime HTTPS access is optional and HTTP is limited to local servers', () => {
+test('a chat completions URL resolves to the same base for discovery and planning', () => {
+  for (const base of [baseUrl, 'http://192.168.1.10:8080/api/v1', 'https://example.org', 'https://example.org:8443/team/v1']) {
+    assert.equal(normalizeBase(base + '/chat/completions'), base)
+    assert.equal(normalizeBase(base + '/chat/completions/'), base)
+  }
+  assert.equal(normalizeBase('https://chat/completions'), 'https://chat/completions')
+  assert.throws(() => normalizeBase(baseUrl + '/chat/completions?key=secret'))
+})
+
+test('copied bearer credentials are normalized without printing the key in errors', () => {
+  for (const value of ['  sk-test  ', 'Bearer sk-test', 'Authorization: Bearer  sk-test', 'sk-\u200bte st\n']) {
+    assert.equal(normalizeEndpointKey(value), 'sk-test')
+  }
+  assert.equal(normalizeEndpointKey('   '), '')
+  assert.throws(() => normalizeEndpointKey('Bearer '), /plain text/)
+  assert.throws(() => normalizeEndpointKey('sk-test\u0000'), {message:'Paste the API key as plain text, without formatting.'})
+})
+
+test('model discovery requires usable IDs and ignores malformed or duplicate entries', async t => {
+  mockChrome(t)
+  const replies = [null, {}, {data:[]}, {data:[null, {id:1}, {id:' '}]},
+    {data:[null, {id:' b '}, {id:'a'}, {id:'b'}]}]
+  t.mock.method(globalThis, 'fetch', async () => Response.json(replies.shift()))
+  const client = endpointClient(baseUrl, '', signal)
+  while (replies.length > 1) await assert.rejects(client.models(), /No models found/)
+  assert.deepEqual(await client.models(), ['a', 'b'])
+})
+
+test('HTTP and HTTPS host access are optional and both schemes are allowed by the connection policy', () => {
   assert.deepEqual(manifest.host_permissions, ['https://generativelanguage.googleapis.com/*'])
-  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*','http://localhost/*','http://127.0.0.1/*'])
+  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*','http://*/*'])
   const policy = manifest.content_security_policy.extension_pages
   const connect = policy.split(';').map(s => s.trim()).find(s => s.startsWith('connect-src '))
-  assert.deepEqual(new Set(connect.split(/\s+/).slice(1)), new Set(["'self'", 'https:', 'http://localhost:*', 'http://127.0.0.1:*']))
+  assert.deepEqual(new Set(connect.split(/\s+/).slice(1)), new Set(["'self'", 'https:', 'http:']))
 })
 
 test('Chrome is asked only for the normalized scheme and hostname entered by the user', async t => {
   const grant = mockChrome(t)
   for (const invalid of ['https://*.example.org', 'https://%2a.example.org', 'https://*/*',
-    'http://example.org', 'http://localhost.example.org', 'https://user:secret@example.org']) {
+    'http://*.example.org', 'ftp://localhost.example.org', 'https://user:secret@example.org']) {
     await assert.rejects(requestAccess(invalid))
   }
   assert.equal(grant.mock.callCount(), 0)
   for (const [url, pattern] of [
     [baseUrl, 'http://127.0.0.1/*'],
+    ['http://192.168.1.10:1234/v1', 'http://192.168.1.10/*'],
     ['https://Other.Example.org:8443/custom/v1/', 'https://other.example.org/*'],
     ['https://münchen.example/v1', 'https://xn--mnchen-3ya.example/*'],
     ['https://192.168.0.42:1234/api', 'https://192.168.0.42/*'],

@@ -23,7 +23,7 @@ const notices: Record<TimerEvent, [string, string]> = {
   work: ['Back to focus', 'Your next focus block has started.'],
   complete: ['Session complete', 'You’ve reached the end of your session.'],
   away: ['Still there?', 'Look back at your screen when you’re ready.'],
-  distracted: ['Focus paused', 'This site is on your pause list. Switch tabs before resuming.'],
+  distracted: ['Focus paused', 'You chose to close this site during focus. Resume when you’re ready.'],
 }
 
 async function reconcileAlarm(deadline: number | null) {
@@ -51,7 +51,7 @@ async function loadPreferences(saved?: TimerState) {
 
 export function registerTimer(
   playCue: (cue: Cue) => void | Promise<void>,
-  showReminder?: (event: TimerEvent, title: string, message: string, manual: boolean) => void,
+  showReminder?: (event: TimerEvent, title: string, message: string, manual: boolean) => void | Promise<void>,
 ) {
   let shortTimeout: ReturnType<typeof setTimeout> | undefined
 
@@ -83,13 +83,15 @@ export function registerTimer(
       const [title, text] = event === 'away' && message.action === 'away' && message.missingFace
         ? ['No face detected', 'Move back into the camera view. Your focus timer is still running.']
         : notices[event]
-      showReminder?.(event, title, text, result.skipped ?? false)
+      const reminder = showReminder?.(event, title, text, result.skipped ?? false)
       void chrome.notifications.create('pomolock-timer', {
         type: 'basic', iconUrl: 'icons/icon128.png', title, message: text,
       }).catch(console.warn)
       if (event !== 'start' && event !== 'pause' && event !== 'stop') {
         void Promise.resolve(playCue(event)).catch(console.warn)
       }
+      // Open the popup before the site guard removes what may be Chrome's last tab.
+      if (event === 'distracted') await reminder
     }
     return timer
   }

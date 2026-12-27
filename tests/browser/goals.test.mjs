@@ -2,21 +2,50 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {launchExtension} from './extension.mjs'
 
-test('workspace saves goals, supports both reorder controls and reviews offline suggestions', async t => {
+test('unavailable Nano leaves planning unconfigured without offering templates', async t => {
+  const {open} = await launchExtension(t)
+  const page = await open('workspace.html', page =>
+    page.addInitScript(() => Object.defineProperty(window, 'LanguageModel', {value:undefined})))
+  const button = name => page.getByRole('button', {name, exact:true})
+  await button('Plan with AI').click()
+  await button('Use Gemini Nano').click()
+  const panel = page.getByRole('region', {name:/^Goals/})
+  await panel.getByText(/Nano isn’t available in this browser/).waitFor()
+  assert.doesNotMatch(await panel.innerText(), /template/i)
+  assert.ok(await button('Save preference').isHidden())
+  assert.ok(await button('Break down goal').isHidden())
+  assert.deepEqual(await page.evaluate(() => chrome.storage.local.get('aiProvider')), {})
+})
+
+test('workspace saves goals, supports both reorder controls and reviews Nano suggestions', async t => {
   const {context, open, errors} = await launchExtension(t, {timeout:10_000})
   await context.route(/^https?:\/\//, route => {
     errors.push('Unexpected network request in offline mode')
     return route.abort()
   })
   // Keep this deterministic on machines with Gemini Nano installed or available to download.
-  const page = await open('workspace.html', page =>
-    page.addInitScript(() => Object.defineProperty(window, 'LanguageModel', {value:undefined})))
+  const page = await open('workspace.html', page => page.addInitScript(() => {
+    window.planInputs = []
+    Object.defineProperty(window, 'LanguageModel', {value:{
+      availability: async () => 'available',
+      create: async () => ({
+        async prompt(text) {
+          const input = JSON.parse(text.split('\n').at(-1))
+          window.planInputs.push(input)
+          if (text.includes('solar eclipses')) return 'Outline the eclipse presentation\nDraw the Moon'
+          if (Array.isArray(input)) return 'Quiz yourself on the equations'
+          return 'Review your notes\nBalance three equations'
+        },
+        destroy() {},
+      }),
+    }})
+  }))
 
   const panel = page.getByRole('region', { name: /^Goals/ })
   const button = name => panel.getByRole('button', { name, exact: true })
   const draft = panel.getByRole('textbox', { name: 'New goal' })
   const edit = panel.getByRole('textbox', { name: 'Edit goal' })
-  const rows = panel.getByRole('listitem')
+  const rows = panel.locator('.goals-list').getByRole('listitem')
   async function checkOrder(...expected) {
     await rows.nth(expected.length - 1).getByText(expected.at(-1), { exact: true }).waitFor()
     assert.deepEqual(await rows.allTextContents(), expected)
@@ -54,7 +83,8 @@ test('workspace saves goals, supports both reorder controls and reviews offline 
   await checkOrder('Research')
 
   await button('Plan with AI').click()
-  await page.getByRole('button', { name: 'Use Gemini Nano', exact: true }).click()
+  await button('Use Gemini Nano').click()
+  await button('Save preference').click()
   const picker = panel.getByRole('combobox', {name: 'Goal to break down'})
   await picker.waitFor()
   assert.ok(await button('Break down goal').isDisabled())
@@ -63,20 +93,20 @@ test('workspace saves goals, supports both reorder controls and reviews offline 
   await draft.fill('Study chemistry')
   await picker.selectOption({label: 'Draft · Study chemistry'})
   await button('Break down goal').click()
-  await panel.getByText(/Local template/).waitFor()
-  const skipped = await panel.getByRole('strong').innerText()
-  assert.ok(skipped.includes('Study chemistry'))
+  await panel.getByText('Review your notes', {exact:true}).waitFor()
   await button('Skip').click()
-  const accepted = await panel.getByRole('strong').innerText()
-  assert.notEqual(skipped, accepted)
+  const accepted = 'Balance three equations'
+  await panel.getByText(accepted, {exact:true}).waitFor()
   await button('Add suggestion').click()
   await checkOrder('Research', accepted)
   await button('Close planner').click()
   await button('Plan with AI').click()
   await button('Suggest next step').click()
-  await panel.getByText(/Local template/).waitFor()
-  const next = await panel.getByRole('strong').innerText()
-  assert.ok(next.includes(accepted))
+  const next = 'Quiz yourself on the equations'
+  await panel.getByText(next, {exact:true}).waitFor()
+  const [sample, ...requests] = await page.evaluate(() => window.planInputs)
+  assert.match(sample, /solar eclipses/)
+  assert.deepEqual(requests, ['Study chemistry', ['Research', accepted]])
   await button('Add suggestion').click()
   await checkOrder('Research', accepted, next)
   await page.reload()

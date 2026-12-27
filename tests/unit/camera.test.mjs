@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import {setImmediate as flush} from 'node:timers/promises'
 import test from 'node:test'
+import {readCalibration} from '../../src/camera/calibration.ts'
 import {watchCamera, watchFace} from '../../src/camera/capture.ts'
+import {createGuide} from '../../src/camera/guide.ts'
 import {createCalibration, readPose} from '../../src/camera/pose.ts'
 import {createSample} from '../../src/camera/reference.ts'
 import {createTracker} from '../../src/camera/tracking.ts'
@@ -93,6 +95,102 @@ function eyelids(gap, blink, down, yaw = 0) {
   return result
 }
 
+// Horizontal position is a fraction of the visible eye width. Different
+// cameras need not measure the center at exactly half an eye.
+function eyesAt(x, {left = 0, right = 0, gap = .12, blink = .1, down = .09, height = -.16} = {}) {
+  const result = eyelids(gap, blink, down)
+  const points = result.faceLandmarks[0]
+  for (const i of [473,468]) {
+    points[i] = {x:.3 + .2*x, y:.5 + .08*height}
+    points[i+2] = {y:points[i].y - .04}
+    points[i+4] = {y:points[i].y + .04}
+  }
+  const scores = {eyeLookOutLeft:left, eyeLookInRight:left, eyeLookOutRight:right, eyeLookInLeft:right}
+  for (const [categoryName, score] of Object.entries(scores)) {
+    result.faceBlendshapes[0].categories.push({categoryName, score})
+  }
+  return result
+}
+
+test('default tracking learns a steady center once and still detects sustained sideways looks', () => {
+  for (const sensitivity of ['balanced','strict']) {
+    for (const sign of [-1, 1]) {
+      const center = .5 - sign * .05
+      const gaze = (delta, score = .65) => eyesAt(center+sign*delta, {[sign > 0 ? 'left' : 'right']:score})
+      const options = {sensitivity, handwritten:false}
+      const track = createTracker()
+      let now = 0
+      function hold(frame, duration, status) {
+        let result
+        for (let i = 0; i < duration; i += 200) result = track(frame, now += 200, options)
+        assert.equal(result.status, status)
+        return result.reminders
+      }
+      assert.equal(hold(eyesAt(center), 1800, 'Facing screen'), 0)
+      assert.equal(hold(gaze(.13), 12_000, 'Facing screen'), 0)
+      assert.equal(hold(gaze(.19), 12_000, 'Looking sideways'), 1)
+      assert.equal(hold(gaze(.13), 12_000, 'Facing screen'), 1)
+      assert.equal(hold(gaze(.12,.88), 12_000, 'Looking sideways'), 2)
+      hold(gaze(-.12), 1600, 'Looking sideways')
+      const missingIris = gaze(.13)
+      missingIris.faceLandmarks[0][473] = undefined
+      hold(eyesAt(center), 1600, 'Facing screen')
+      hold(missingIris, 1600, 'Looking sideways')
+    }
+  }
+})
+
+test('starting off-screen, missing frames or a mode change cannot create a stale center', () => {
+  const center = eyesAt(.46)
+  const side = eyesAt(.59, {left:.6})
+  const standard = {sensitivity:'balanced', handwritten:false}
+  for (const reset of ['start','gap','missing','mode','calibration']) {
+    const track = createTracker()
+    let now = 0
+    if (reset !== 'start') {
+      for (let i=0;i<10;i++) track(center, now+=200)
+      if (reset === 'gap') now+=3000
+      if (reset === 'missing') track(missing, now+=200)
+      if (reset === 'mode') track(center, now+=200, {...standard, sensitivity:'strict'})
+      if (reset === 'calibration') track(center, now+=200, {...standard, baseline:readPose(center)})
+    }
+    for (let i=0;i<70;i++) track(side, now+=200)
+    assert.equal(track(side, now+=200).reminders, 1, reset)
+  }
+})
+
+test('default tracking separates lowered lids from closed eyes after a steady center', () => {
+  for (const sensitivity of ['balanced','strict']) {
+    const track = createTracker()
+    let now = 0
+    const hold = frame => {
+      let result
+      for (let i = 0; i < 10; i++) result = track(frame, now+=200, {sensitivity,handwritten:false})
+      return result.status
+    }
+    hold(eyesAt(.48))
+    const bottom = eyesAt(.48,{gap:.085,blink:.24,down:.21,height:-.095})
+    assert.equal(hold(bottom), 'Facing screen')
+    assert.equal(hold(eyesAt(.48,{gap:.043,blink:.4,down:.42,height:-.03})), 'Looking down')
+    assert.equal(hold(bottom), 'Facing screen')
+    assert.equal(hold(eyesAt(.48,{gap:.037,blink:.62,down:.42,height:-.04})), 'Eyes closed')
+  }
+})
+
+test('a measured head dip needs both pitch and nose drop before overriding narrowed eyelids', () => {
+  const baseline = readPose(eyesAt(.48))
+  for (const handwritten of [false,true]) {
+    const track = createTracker()
+    const options = {baseline,sensitivity:'balanced',handwritten}
+    const shut = face({eyes:closed})
+    for (let t=0;t<=1200;t+=200) track(shut, t, options)
+    for (const [i,pose] of [{pitch:17},{y:.58},{pitch:17,y:.58}].entries()) {
+      const result = track(face({...pose,eyes:closed}), 1400+200*i, options)
+      assert.equal(result.status, i < 2 ? 'Eyes closed' : handwritten ? 'Taking notes' : 'Looking down')
+    }
+  }
+})
+
 function capture(target, baseline, frame, closed) {
   const measure = createSample(target, baseline, closed)
   for (let t = 0; t < 4000; t += 200) assert.ok(!measure(t < 1500 ? missing : frame, t).done)
@@ -100,6 +198,152 @@ function capture(target, baseline, frame, closed) {
   assert.ok(result.done)
   return result.sample
 }
+
+function followGuide(guide, frames, rest, {skip, dots} = {}) {
+  let view
+  for (let t = 0; t < 150_000; t += 200) {
+    view = guide.read(frames[view?.title] ?? rest, t)
+    if (view.kind === 'review') return view
+    if (view.dot) dots?.add(view.dot)
+    if (view.kind === 'retry' && view.title === skip) {
+      assert.equal(view.canSkip, true)
+      guide.skipSideDot()
+      continue
+    }
+    assert.equal(view.kind, 'running', view.message)
+  }
+  assert.fail('Guide did not reach review')
+}
+
+test('saved references round-trip through Chrome JSON, including unavailable iris signals', () => {
+  const reference = {
+    ...readPose(eyelids(.095, .24, .15)),
+    eyes:{closed:readPose(eyelids(.038, .46, .32)), down:readPose(eyelids(.062, .38, .28))},
+    monitors:[readPose(face({yaw:-37})), readPose(face({yaw:38}))],
+  }
+  const stored = JSON.parse(JSON.stringify({version:1, ...reference}))
+  assert.equal(stored.eyes.closed.leftIrisY, null)
+  assert.deepEqual(readCalibration(stored), reference)
+  for (const invalid of [null, [], {}, {...stored, version:2}, {...stored, yaw:'1'}, {...stored, x:1},
+    {...stored, eyes:{closed:stored.eyes.closed}}, {...stored, monitors:[null]},
+    {...stored, monitors:[stored.monitors[0], stored.monitors[0]]}]) {
+    assert.equal(readCalibration(invalid), undefined)
+  }
+})
+
+test('guided eye tuning compensates for laptop tilt, checks fresh movements and leaves the original calibration alone', () => {
+  const pitch = 22
+  const tilted = frame => ({...frame, facialTransformationMatrixes:face({pitch}).facialTransformationMatrixes})
+  const rest = tilted(eyelids(.095, .24, .15))
+  const shut = tilted(eyelids(.038, .46, .32))
+  const glance = tilted(eyelids(.062, .38, .28))
+  const turn = face({pitch, yaw:37})
+  const top = face({pitch, eyes:{eyeLookUpLeft:.2, eyeLookUpRight:.2}})
+  const edgeLeft = {eyeLookOutLeft:.32, eyeLookInRight:.34}
+  const edgeRight = {eyeLookInLeft:.34, eyeLookOutRight:.32}
+  const topLeft = face({pitch, eyes:{...edgeLeft, eyeLookUpLeft:.2, eyeLookUpRight:.2}})
+  const topRight = face({pitch, eyes:{...edgeRight, eyeLookUpLeft:.2, eyeLookUpRight:.2}})
+  const middleLeft = face({pitch, eyes:{...edgeLeft, eyeLookDownLeft:.15, eyeLookDownRight:.15}})
+  const middleRight = face({pitch, eyes:{...edgeRight, eyeLookDownLeft:.15, eyeLookDownRight:.15}})
+  const bottomLeft = face({pitch, eyes:{...edgeLeft, eyeLookDownLeft:.19, eyeLookDownRight:.19}})
+  const bottomRight = face({pitch, eyes:{...edgeRight, eyeLookDownLeft:.19, eyeLookDownRight:.19}})
+  const up = face({pitch, eyes:{eyeLookUpLeft:.36, eyeLookUpRight:.36}})
+  const bottom = tilted(eyelids(.09, .26, .19))
+  const expectedEyes = {
+    closed:readPose(shut), down:readPose(glance), top:readPose(top), up:readPose(up), bottom:readPose(bottom),
+    topLeft:readPose(topLeft), topRight:readPose(topRight),
+    middleLeft:readPose(middleLeft), middleRight:readPose(middleRight),
+    bottomLeft:readPose(bottomLeft), bottomRight:readPose(bottomRight),
+  }
+  const frames = {
+    'Eyes closed':shut, 'Eyes down to the keyboard':glance, 'Eyes closed again':shut,
+    'Eyes on the top dot':top, 'Eyes above the screen':up, 'Eyes on the bottom dot':bottom,
+    'Eyes on the top left dot':topLeft, 'Eyes on the top right dot':topRight,
+    'Eyes on the left dot':middleLeft, 'Eyes on the right dot':middleRight,
+    'Eyes on the bottom left dot':bottomLeft, 'Eyes on the bottom right dot':bottomRight,
+    'Eyes down again':glance, 'Eyes left':face({pitch, eyes:left}), 'Eyes right':face({pitch, eyes:right}),
+    'Eyes up':face({pitch, eyes:{eyeLookUpLeft:.6, eyeLookUpRight:.5}}),
+    'Turn your head':turn, 'Tilt your head to write':face({pitch:49}), 'Move out of view':missing,
+  }
+  for (const sensitivity of ['balanced','strict']) {
+    const options = {sensitivity, handwritten:sensitivity === 'strict', baseline:readPose(face())}
+    const guide = createGuide(options, 1)
+    const dots = new Set()
+    const review = followGuide(guide, frames, rest, {dots})
+    assert.deepEqual([...dots], ['center', 'top', 'bottom', 'topLeft', 'topRight', 'middleLeft', 'middleRight', 'bottomLeft', 'bottomRight'])
+    assert.deepEqual(options.baseline, readPose(face()))
+    assert.ok(Math.abs(review.reference.pitch - pitch) < .001)
+    assert.deepEqual(review.reference.eyes, expectedEyes)
+    assert.deepEqual(readCalibration(JSON.parse(JSON.stringify({version:1, ...review.reference}))), review.reference)
+    assert.equal(review.scores.length, options.handwritten ? 9 : 8)
+    for (const {title, matched, total} of review.scores) {
+      assert.ok(total >= 4)
+      assert.equal(matched, total, title)
+    }
+    assert.equal(createTracker()(rest, 0).status, 'Looking down')
+    assert.equal(createTracker()(rest, 0, {...options, baseline:review.reference}).status, 'Facing screen')
+  }
+  for (const [side, key] of [
+    ['top left','topLeft'], ['top right','topRight'], ['left','middleLeft'], ['right','middleRight'],
+    ['bottom left','bottomLeft'], ['bottom right','bottomRight'],
+  ]) {
+    const partial = createGuide({sensitivity:'balanced', handwritten:false}, 1)
+    const skip = 'Eyes on the ' + side + ' dot'
+    const review = followGuide(partial, {...frames, [skip]:missing}, rest, {skip})
+    const expected = {...expectedEyes}
+    delete expected[key]
+    assert.deepEqual(review.reference.eyes, expected)
+    assert.deepEqual(readCalibration(JSON.parse(JSON.stringify({version:1, ...review.reference}))), review.reference)
+    assert.equal(review.scores.length, 8)
+    assert.equal(review.early, false)
+  }
+  // The live label alone cannot distinguish tilting the head from moving the eyes.
+  const guide = createGuide({sensitivity:'balanced', handwritten:false}, 1)
+  const mistakes = {...frames, 'Eyes up':face({pitch:pitch - 32}), 'Eyes left':turn,
+    'Eyes right':frames['Eyes left'], 'Turn your head':frames['Eyes right']}
+  const {scores} = followGuide(guide, mistakes, rest)
+  assert.deepEqual(scores.filter(s => !s.matched).map(s => s.title), ['Eyes up', 'Eyes left', 'Eyes right', 'Turn your head'])
+  const index = scores.findIndex(s => s.title === 'Eyes up')
+  assert.match(scores[index].advice, /head moved/)
+  const previous = structuredClone(scores)
+  guide.retryCheck(index)
+  const retried = followGuide(guide, frames, rest)
+  assert.equal(retried.early, false)
+  assert.equal(retried.scores[index].matched, retried.scores[index].total)
+  assert.equal(retried.scores[index].advice, undefined)
+  previous[index] = retried.scores[index]
+  assert.deepEqual(retried.scores, previous)
+})
+
+test('guided setup lets the user retry bad framing and an unclear eye sample without losing completed steps', () => {
+  const guide = createGuide({sensitivity:'balanced', handwritten:false}, 1)
+  const rest = eyelids(.095, .24, .15)
+  guide.read(missing, 0)
+  assert.equal(guide.read(face({pitch:42}), 16_200).kind, 'retry')
+  guide.retry()
+  let view
+  for (let t = 17_000; t <= 24_000; t += 200) view = guide.read(rest, t)
+  assert.equal(view.kind, 'retry')
+  assert.equal(view.canSkip, false)
+  assert.match(view.message, /No clear eye movement/)
+  guide.retry()
+  for (let t = 25_000; t <= 29_000; t += 200) view = guide.read(eyelids(.038, .46, .32), t)
+  assert.equal(view.phase, 'Return')
+  assert.equal(guide.read(rest, 31_600).title, 'Eyes down to the keyboard')
+})
+
+test('Relaxed verifies the requested screen even when all three monitors count as focused', () => {
+  const guide = createGuide({sensitivity:'relaxed', handwritten:false}, 3)
+  const side = face({yaw:34})
+  const dots = new Set()
+  const {reference, scores} = followGuide(guide, {
+    'Face screen 2':side, 'Face screen 3':face({yaw:-36}), 'Face the main screen again':side,
+    'Turn to screen 2':side, 'Turn to screen 3':side, 'Move out of view':missing,
+  }, face(), {dots})
+  assert.equal(dots.size, 0)
+  assert.equal(reference.monitors.length, 2)
+  assert.deepEqual(scores.filter(s => !s.matched).map(s => s.title), ['Face the main screen again', 'Turn to screen 3'])
+})
 
 test('tuning distinguishes closed lids from downward gaze with a small natural opening and low blink scores', () => {
   const rest = eyelids(.095, .24, .15)
@@ -192,19 +436,46 @@ test('eye-only signals require both eyes and a sustained direction, ignoring bli
   }
 })
 
-test('a weak downward score needs both irises to move below their resting positions', () => {
-  function gaze(score, left, right) {
-    const frame = face({eyes:{eyeLookDownLeft:score, eyeLookDownRight:score}})
-    const points = frame.faceLandmarks[0]
-    for (const [center, a, b, offset] of [[473, 362, 263, left], [468, 33, 133, right]]) {
-      points[a] = {x:.25, y:.4}
-      points[b] = {x:.75, y:.6}
-      points[center] = {x:.5, y:.5 + offset * .1}
-      points[center+2] = {y:points[center].y - .05}
-      points[center+4] = {y:points[center].y + .05}
-    }
-    return frame
+function verticalGaze(eyes, left, right) {
+  const frame = face({eyes})
+  const points = frame.faceLandmarks[0]
+  for (const [center, a, b, offset] of [[473, 362, 263, left], [468, 33, 133, right]]) {
+    points[a] = {x:.25, y:.4}
+    points[b] = {x:.75, y:.6}
+    points[center] = {x:.5, y:.5 + offset * .1}
+    points[center+2] = {y:points[center].y - .05}
+    points[center+4] = {y:points[center].y + .05}
   }
+  return frame
+}
+
+test('moderate upward scores require two raised irises and return to neutral at the screen edge', () => {
+  const gaze = (score, l, r, extra) => verticalGaze({eyeLookUpLeft:score, eyeLookUpRight:score, ...extra}, l, r)
+  const neutral = gaze(.14, -.17, -.16)
+  const edge = gaze(.20, -.21, -.20)
+  const above = gaze(.27, -.24, -.25, {eyeLookOutLeft:.42, eyeLookInRight:.44})
+  for (const baseline of [undefined, readPose(neutral)]) {
+    for (const sensitivity of ['balanced','strict']) {
+      const tracker = createTracker()
+      const options = {sensitivity, baseline, handwritten:false}
+      let t = 0
+      for (const [frame, expected] of [
+        [neutral, 'Facing screen'], [edge, 'Facing screen'],
+        [gaze(.27, -.25, -.17), 'Facing screen'], [gaze(.27, -.16, -.25), 'Facing screen'],
+        [gaze(.27, -.24, -.25, left), 'Looking up'],
+        [edge, 'Facing screen'], [above, 'Looking up'], [neutral, 'Facing screen'],
+        [gaze(.27, -.24, -.25, {eyeLookOutLeft:.9, eyeLookInRight:.85}), 'Looking sideways'],
+      ]) {
+        let sample
+        for (let i = 0; i < 6; i++) sample = tracker(frame, t += 200, options)
+        assert.equal(sample.status, expected)
+      }
+    }
+  }
+})
+
+test('a weak downward score needs both irises to move below their resting positions', () => {
+  const gaze = (score, l, r) => verticalGaze({eyeLookDownLeft:score, eyeLookDownRight:score}, l, r)
   const check = (frame, baseline) => {
     const track = createTracker()
     const options = {sensitivity:'balanced', handwritten:false, baseline}
@@ -256,17 +527,39 @@ test('sensitivity adjusts head and eye thresholds, with Balanced as the default'
   assert.equal(check({pitch: 47}, 'relaxed'), 'Looking down')
 })
 
-test('Balanced detects turns in both directions starting at 25 degrees from the neutral pose', () => {
-  for (const sign of [-1, 1]) {
-    const sample = createTracker()
-    assert.equal(sample(face({yaw:sign * 24.9}), 0).status, 'Facing screen')
-    assert.equal(sample(face({yaw:sign * 25}), 200).status, 'Looking sideways')
-    assert.equal(sample(face({yaw:sign * 26}), 400).status, 'Looking sideways')
-    assert.equal(sample(face(), 600).status, 'Facing screen')
-    const options = {sensitivity:'balanced', handwritten:true, baseline:readPose(face({yaw:sign * 5}))}
-    assert.equal(sample(face({yaw:sign * 29.9}), 800, options).status, 'Facing screen')
-    assert.equal(sample(face({yaw:sign * 30}), 1000, options).status, 'Looking sideways')
-    assert.equal(sample(face({yaw:sign * -20}), 1200, options).status, 'Looking sideways')
+test('eye sensitivity allows smaller glances and requires a prolonged strong signal in Relaxed', () => {
+  for (const [sensitivity, gaze, blink, dwell] of [
+    ['balanced', .40, .67, 600], ['strict', .29, .57, 400], ['relaxed', .80, .85, 4000],
+  ]) {
+    const options = {sensitivity, handwritten:false}
+    for (const [threshold, eyes, status] of [
+      [gaze, n => ({eyeLookOutLeft:n, eyeLookInRight:n}), 'Looking sideways'],
+      [blink, n => ({eyeBlinkLeft:n, eyeBlinkRight:n}), 'Eyes closed'],
+    ]) {
+      const sample = createTracker()
+      const look = (score, time) => sample(face({eyes:eyes(score)}), time, options).status
+      for (let t = 0; t <= dwell; t += 200) assert.equal(look(threshold - .01, t), 'Facing screen')
+      for (let t = 0; t < dwell; t += 200) assert.equal(look(threshold, dwell + 200 + t), 'Facing screen')
+      assert.equal(look(threshold, 2 * dwell + 200), status)
+    }
+  }
+})
+
+test('sensitivity modes detect turns in both directions from the neutral pose', () => {
+  for (const [sensitivity, limit] of [['balanced', 26], ['strict', 21], ['relaxed', 48]]) {
+    for (const sign of [-1, 1]) {
+      const sample = createTracker()
+      const options = {sensitivity, handwritten:true}
+      const turn = (degrees, time) => sample(face({yaw:sign * degrees}), time, options).status
+      assert.equal(turn(limit - .1, 0), 'Facing screen')
+      assert.equal(turn(limit, 200), 'Looking sideways')
+      assert.equal(turn(limit + 1, 400), 'Looking sideways')
+      assert.equal(turn(0, 600), 'Facing screen')
+      options.baseline = readPose(face({yaw:sign * 5}))
+      assert.equal(turn(5 + limit - .1, 800), 'Facing screen')
+      assert.equal(turn(5 + limit, 1000), 'Looking sideways')
+      assert.equal(turn(5 - limit, 1200), 'Looking sideways')
+    }
   }
 })
 

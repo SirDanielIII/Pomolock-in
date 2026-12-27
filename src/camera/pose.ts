@@ -12,14 +12,37 @@ export interface Pose {
   closed: number
   leftIrisY: number
   rightIrisY: number
+  irisX?: number
   leftOpen: number
   rightOpen: number
 }
 
-// Calibrations exist only in the workspace tab, for the current camera.
+export const sideTargets = ['topLeft', 'topRight', 'middleLeft', 'middleRight', 'bottomLeft', 'bottomRight'] as const
+export type SideTarget = typeof sideTargets[number]
+export const edgeTargets = ['top', 'bottom', ...sideTargets] as const
+export type EdgeTarget = typeof edgeTargets[number]
+
+export function isSideTarget(value: string): value is SideTarget {
+  return sideTargets.some(target => target === value)
+}
+
+// The center is the reference itself. Perimeter samples are optional so
+// earlier calibrations and guides finished partway through remain usable.
 export interface Reference extends Pose {
-  eyes?: {closed: Pose; down: Pose}
+  eyes?: {closed: Pose; down: Pose; up?: Pose} & Partial<Record<EdgeTarget, Pose>>
   monitors?: Pose[]
+}
+
+export function screenPoints(reference: Reference) {
+  return 1 + edgeTargets.filter(key => reference.eyes?.[key]).length
+}
+
+// At the requested 640 px camera width, less than 8% of the frame gives
+// roughly 50 px across both eyes. Only check front-facing calibration frames.
+export function tooFarForEyes(frame: FaceLandmarkerResult) {
+  const points = frame.faceLandmarks[0]
+  const span = points?.[263]?.x - points?.[33]?.x
+  return span > 0 && span < .08
 }
 
 // Measure the gap perpendicular to the line between the corners. Comparing
@@ -39,17 +62,17 @@ function opening(points: NormalizedLandmark[], start: number, end: number, pairs
   return gap / (width2 * pairs.length)
 }
 
-// Measure the iris below the line joining the two eye corners in units of
-// iris diameter. The corners stay steadier than the lids during a downward look.
-function irisY(points: NormalizedLandmark[], center: number, start: number, end: number) {
+// The corners stay steadier than the lids. Measure sideways movement in
+// eye widths and the vertical distance below the corner line in iris diameters.
+function irisPosition(points: NormalizedLandmark[], center: number, start: number, end: number) {
   const iris = points[center]
   const a = points[start]
   const b = points[end]
   const diameter = points[center + 4]?.y - points[center + 2]?.y
-  if (!iris || !a || !b || b.x <= a.x || !(diameter > 0)) return NaN
+  if (!iris || !a || !b || b.x <= a.x || !(diameter > 0)) return
   const fraction = (iris.x - a.x) / (b.x - a.x)
-  if (fraction < 0 || fraction > 1) return NaN
-  return (iris.y - a.y - fraction * (b.y - a.y)) / diameter
+  if (fraction < 0 || fraction > 1) return
+  return {x:fraction, y:(iris.y - a.y - fraction * (b.y - a.y)) / diameter}
 }
 
 export function readPose(result: FaceLandmarkerResult): Pose | undefined {
@@ -65,6 +88,8 @@ export function readPose(result: FaceLandmarkerResult): Pose | undefined {
   // Both eyes must agree. Looking to one side turns one eye in and the other out.
   const pair = (left: string, right = left) =>
     Math.min(scores.get(left + 'Left') ?? 0, scores.get(right + 'Right') ?? 0)
+  const leftIris = irisPosition(points, 473, 362, 263)
+  const rightIris = irisPosition(points, 468, 33, 133)
   return {
     x: nose.x, y: nose.y,
     yaw: Math.atan2(m[8], m[10]) * degrees,
@@ -74,8 +99,9 @@ export function readPose(result: FaceLandmarkerResult): Pose | undefined {
     left: pair('eyeLookOut', 'eyeLookIn'),
     right: pair('eyeLookIn', 'eyeLookOut'),
     closed: pair('eyeBlink'),
-    leftIrisY: irisY(points, 473, 362, 263),
-    rightIrisY: irisY(points, 468, 33, 133),
+    leftIrisY: leftIris?.y ?? NaN,
+    rightIrisY: rightIris?.y ?? NaN,
+    irisX: leftIris && rightIris ? (leftIris.x + rightIris.x) / 2 : NaN,
     leftOpen: opening(points, 362, 263, [[385,380], [386,374], [387,373]]),
     rightOpen: opening(points, 33, 133, [[158,153], [159,145], [160,144]]),
   }
@@ -84,14 +110,46 @@ export function readPose(result: FaceLandmarkerResult): Pose | undefined {
 export function medianPose(poses: Pose[]): Pose {
   const result = {...poses[0]}
   for (const key of Object.keys(result) as (keyof Pose)[]) {
-    const values = poses.map(p => p[key]).filter(Number.isFinite).sort((a, b) => a - b)
+    const values = poses.map(p => p[key] ?? NaN).filter(Number.isFinite).sort((a, b) => a - b)
     result[key] = values[Math.floor(values.length / 2)] ?? NaN
   }
   return result
 }
 
-// Keep just the neutral values for this camera in memory. A median keeps a
-// single blink or a noisy frame from shifting the reference for the session.
+// With no saved setup, use a short run of steady, forward-facing frames
+// to estimate eye movement relative to rest. Never learn a new normal from
+// a sustained glance. The eye filter owns this reference for its lifetime.
+export function createRestingEyes() {
+  const samples: Pose[] = []
+  let rest: Pose | undefined
+  let start = 0
+  return (pose: Pose, now: number, elapsed: number) => {
+    if (rest) return rest
+    const first = samples[0]
+    const x = pose.irisX ?? NaN
+    if (!(Math.abs(x - .5) <= .1) ||
+        !(pose.leftOpen > .04 && pose.rightOpen > .04) ||
+        Math.max(pose.left, pose.right, pose.down) >= .21 || pose.up >= .26 || pose.closed >= .5 ||
+        Math.abs(pose.x - .5) > .12 || Math.abs(pose.y - .5) > .12 ||
+        Math.abs(pose.yaw) > 12 || Math.abs(pose.pitch) >= 15) {
+      samples.length = 0
+      return
+    }
+    if (first && (elapsed > 350 || elapsed <= 0 || Math.abs(first.yaw - pose.yaw) > 4 ||
+        Math.abs(first.pitch - pose.pitch) > 4 || Math.abs((first.irisX ?? x) - x) > .04)) {
+      samples.length = 0
+    }
+    if (!samples.length) start = now
+    samples.push(pose)
+    if (samples.length >= 6 && now - start >= 1000) {
+      rest = medianPose(samples)
+      samples.length = 0
+    }
+    return rest
+  }
+}
+
+// A median keeps a single blink or noisy frame from shifting the reference.
 export function createCalibration() {
   const poses: Pose[] = []
   let start = 0
@@ -112,12 +170,12 @@ export function createCalibration() {
     last = now
     poses.push(pose)
     const remaining = 3000 - (now - start)
-    if (remaining > 0) return {message: 'Look at the screen · ' + Math.ceil(remaining / 1000) + 's'}
+    if (remaining > 0) return {message: 'Eyes on the center of the screen · ' + Math.ceil(remaining / 1000) + 's'}
 
     const baseline = medianPose(poses)
     poses.length = 0
     if (baseline.closed > .5 || Math.max(baseline.left, baseline.right, baseline.down, baseline.up) > .5) {
-      return {message: 'Keep your eyes on the screen'}
+      return {message: 'Eyes on the center of the screen'}
     }
     return {message: 'Calibrated', baseline}
   }
