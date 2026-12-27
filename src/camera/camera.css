@@ -13,8 +13,6 @@
   scroll-margin-block: 20px;
 }
 
-.camera-panel .lucide-video-off { color: var(--danger); }
-
 .camera-tracking {
   display: flex;
   gap: 9px;

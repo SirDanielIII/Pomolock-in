@@ -18,7 +18,6 @@
 }
 .webcam-link:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .webcam-link + .sound { margin-left: 0; }
-#webcam:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 .topbar span { border-left: 1px solid var(--line); margin-left: 15px; padding-left: 18px; color: var(--muted); font-size: 15px; font-weight: 550; }
 
 .popup { display: flow-root; width: 376px; background: var(--panel); --goal-height: 34px; }

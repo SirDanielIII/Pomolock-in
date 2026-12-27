@@ -1,6 +1,7 @@
 import {useState} from 'react'
+import {usePanelHighlight} from '../shared/usePanelHighlight'
 import {useTabState} from '../shared/useTabState'
-import {Check, Plus, ShieldCheck} from 'lucide-react'
+import {Check, Plus, ShieldCheck, ShieldOff} from 'lucide-react'
 import {defaultRules, resolveRules, setPreset, splitDomains} from './rules'
 import {allowedPresets, defaultSites, sitePresets} from './presets'
 import {useLocalValue} from '../shared/storage'
@@ -29,6 +30,7 @@ export default function SiteGuard() {
   const [pending, setPending] = useState<typeof saved>()
   const [error, setError] = useState('')
   const [expanded, setExpanded] = useTabState('manageSites', false)
+  const [highlight, showHighlight] = usePanelHighlight()
   const rules = pending ?? saved
   const {blocked, allowed, checkGoals} = rules
   const sites = new Set(splitDomains(blocked))
@@ -51,11 +53,16 @@ export default function SiteGuard() {
     }
   }
 
-  return <section className="panel guard">
+  return <section className="panel guard" data-highlight={highlight}>
     <div className="panel-header">
-      <h2 className="panel-heading"><ShieldCheck size={20}/> Site Reminders</h2>
+      <h2 className="panel-heading">
+        {rules.enabled ? <ShieldCheck size={20}/> : <ShieldOff size={20}/>} Site Reminders
+      </h2>
       <button className="panel-switch" role="switch" aria-checked={rules.enabled} aria-label="Site Reminders"
-        onClick={() => save({enabled: !rules.enabled})}/>
+        onClick={() => {
+          showHighlight()
+          void save({enabled: !rules.enabled})
+        }}/>
     </div>
     <p>{rules.enabled && needsSetup
       ? 'Choose a preset, enter sites, or enable goal reminders to get started.'

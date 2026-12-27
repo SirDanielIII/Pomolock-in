@@ -1,10 +1,12 @@
 import {useCallback, useState} from 'react'
+import {usePanelHighlight} from '../shared/usePanelHighlight'
 import {useTabState} from '../shared/useTabState'
 import {isIdle, type TimerState} from '../timer/model'
 
 // Both tracking controls share one opt-in for this tab. Preview is independent.
 export function useCameraControls(timer: TimerState, ready: boolean) {
   const [enabled, setEnabled] = useTabState('tracking', false)
+  const [highlight, showHighlight] = usePanelHighlight()
   // Until the user chooses, show the feed automatically with tracking.
   const [showPreview, setPreview] = useTabState<boolean | undefined>('preview', undefined)
   const [calibrating, setCalibrating] = useTabState('calibration', false)
@@ -31,6 +33,7 @@ export function useCameraControls(timer: TimerState, ready: boolean) {
   function toggleTracking() {
     setError('')
     setEnabled(current => !current)
+    showHighlight()
   }
 
   function togglePreview() {
@@ -44,7 +47,7 @@ export function useCameraControls(timer: TimerState, ready: boolean) {
     setCalibrating(open)
   }
 
-  return {enabled, tracking, sessionFeed, toggleTracking, canCalibrate, preview, togglePreview, calibrating, setCalibrationOpen,
+  return {enabled, highlight, tracking, sessionFeed, toggleTracking, canCalibrate, preview, togglePreview, calibrating, setCalibrationOpen,
     status, error, clearError:() => setError(''), stopWithError}
 }
 

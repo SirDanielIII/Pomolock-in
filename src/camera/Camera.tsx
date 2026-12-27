@@ -20,7 +20,7 @@ const compactDescriptions: Record<Sensitivity, string> = {
   strict: 'One screen. Smaller turns and shorter glances.',
 }
 
-export default function Camera({enabled, tracking, sessionFeed, toggleTracking, canCalibrate, preview, togglePreview, calibrating, setCalibrationOpen,
+export default function Camera({enabled, highlight, tracking, sessionFeed, toggleTracking, canCalibrate, preview, togglePreview, calibrating, setCalibrationOpen,
   error, clearError, stopWithError}: CameraControls) {
   const {deviceId, setDeviceId, devices, listError, refresh, onReady, baseline, save, calibrationError} = useCameraSource(stopWithError)
   const [saved, setSensitivity] = useLocalPreference<Sensitivity>('cameraSensitivity', 'balanced')
@@ -30,7 +30,7 @@ export default function Camera({enabled, tracking, sessionFeed, toggleTracking, 
   const screens = 1 + (baseline?.monitors?.length ?? 0)
 
   return (
-    <section className="panel camera-panel" id="webcam" tabIndex={-1} aria-labelledby="camera-heading">
+    <section className="panel camera-panel" id="webcam" tabIndex={-1} aria-labelledby="camera-heading" data-highlight={highlight}>
       <div className="panel-header">
         <h2 className="panel-heading" id="camera-heading">
           {enabled ? <Video size={21}/> : <VideoOff size={21}/>} Webcam
