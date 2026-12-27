@@ -30,10 +30,11 @@ test('Nano shows spinners only while checking and keeps information separate fro
     await row(text).waitFor()
     assert.equal(await row(text).locator('svg').count(), 0)
   }
-  const check = await row('Ready to plan').boundingBox()
-  const notes = await row('Runs on your device').boundingBox()
-  const gap = notes.y - (check.y + check.height)
-  assert.ok(gap >= 8 && gap <= 12, 'Gap between Nano checks and notes: ' + gap)
+  const gaps = await dialog.locator('.ai-notes li:visible').evaluateAll(rows => {
+    const boxes = rows.map(row => row.getBoundingClientRect())
+    return boxes.slice(1).map((box, index) => box.top - boxes[index].bottom)
+  })
+  assert.deepEqual(gaps, [11, 11, 11])
 })
 
 test('Manage Gemini Nano opens Chrome AI settings without switching providers or starting a download', async t => {

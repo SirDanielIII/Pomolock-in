@@ -32,11 +32,19 @@
   color: var(--muted);
   list-style: disc;
 }
-/* Nano's live checks and static notes share the panel gap between lists. */
-.ai-notes:has(+ .ai-notes) { padding-bottom: 0; }
-.ai-notes + .ai-notes { padding-top: 0; }
-.ai-notes li:has(> svg) { position: relative; list-style: none; color: var(--ink); }
-.ai-notes svg { position: absolute; left: -22px; top: 1px; width: 16px; height: 16px; stroke-width: 2.5; }
+/* Match the row spacing to the gap between Nano's two lists. */
+.ai-notes:has(+ .ai-notes) { padding-bottom: 0; row-gap: inherit; }
+.ai-notes + .ai-notes { padding-top: 0; row-gap: inherit; }
+.ai-notes li:has(> svg), .ai-notes + .ai-notes li { position: relative; list-style: none; }
+.ai-notes li:has(> svg) { color: var(--ink); }
+.ai-notes svg, .ai-notes + .ai-notes li::before {
+  position: absolute;
+  left: -12px;
+  top: .5lh;
+  translate: -50% -50%;
+}
+.ai-notes svg { width: 16px; height: 16px; stroke-width: 2.5; }
+.ai-notes + .ai-notes li::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 .ai-notes .lucide-check, .ai-check .lucide-check { color: var(--accent); }
 :is(.ai-settings, .goal-plan) .lucide-loader-circle { color: #bdbdbd; }
 [data-theme=light] :is(.ai-settings, .goal-plan) .lucide-loader-circle { color: #666; }
@@ -93,7 +101,4 @@
 .endpoint .search-test .passed { color: var(--accent); font-weight: 650; }
 .endpoint .search-test button { flex: none; padding: 6px 10px; color: var(--ink); }
 .endpoint p { overflow-wrap: anywhere; }
-dialog:has(.endpoint) { width: min(420px, 96vw); padding: 16px 19px; }
-dialog:has(.endpoint) .settings-pages { margin: 5px 0 10px; }
 dialog:has(.endpoint) .providers { row-gap: 6px; }
-.popup dialog:has(.endpoint) { max-height: calc(100vh - 16px); padding-block: 12px; }

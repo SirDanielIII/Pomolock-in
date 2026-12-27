@@ -26,7 +26,9 @@ Pomolock-in’s use and transfer of user data, including information received fr
 
 **Start preview** opens the camera and runs face detection locally to show a live status. **Calibrate** opens the camera if needed and closes it afterward unless you already had a preview open. Preview and calibration never send reminders. Focus tracking is opt-in for each workspace tab. Refreshing that tab restores its camera controls and reconnects an active camera. Opening a new workspace with a saved calibration does not start the camera. The [detector page](../detector.html) restricts network connections to packaged assets, including when a custom AI host has been allowed.
 
-If you skip to a break or stop the timer, an active tracking feed stays open as a local preview. Reminders resume only during focus. Choose **Stop preview** or turn off **Tracking** to close the feed.
+When you select **Start preview**, the camera stays on across timer changes, including pauses, breaks and session completion. **Stop preview** hides the video. If **Tracking** is enabled during focus, the camera continues processing frames locally for reminders even when the video is hidden. To release the camera, stop the preview and turn off tracking, or close the workspace.
+
+Before you choose a preview setting, tracking shows video during focus and releases the camera on pause or an automatic break. Skipping to a break or stopping the timer keeps a visible tracking feed open as a local preview. Reminders run only during focus.
 
 **Relaxed** can learn your head position when you face another screen. The extension does not detect monitors or capture screen contents. Only Relaxed uses the extra positions. **Forget extra screens** removes them. Balanced and Strict use one screen and can use your optional eye calibration.
 

@@ -46,7 +46,6 @@ function App({view, Page}: AppProps) {
   const controller = useTimer()
   const [settings, setSettings] = useTabState<SettingsPage | undefined>('settings', undefined)
   const camera = useCameraControls(controller.timer, controller.ready)
-  const webcamOff = !camera.enabled && !camera.preview
   const muted = useLocalValue('muted', false)
   const soundLabel = muted ? 'Unmute sounds' : 'Mute sounds'
   const customize = () => setSettings('timer')
@@ -57,11 +56,11 @@ function App({view, Page}: AppProps) {
       <h1><img src="/icons/icon48.png" width="30" height="30" alt=""/>Pomolock-in</h1>
       {view === 'workspace' && <>
         <span>Workspace</span>
-        <button className={webcamOff ? 'webcam-link off' : 'webcam-link'}
+        <button className="webcam-link"
           aria-label="Webcam tracking" aria-pressed={camera.enabled} aria-controls="webcam"
           aria-description={camera.status} title={camera.status + (camera.enabled ? ' · Disable tracking' : ' · Enable tracking')}
           onClick={() => { camera.toggleTracking(); showWebcam() }}>
-          {webcamOff ? <VideoOff size={18}/> : <Video size={18}/>} <b>Webcam</b>
+          {camera.enabled ? <Video size={18}/> : <VideoOff size={18}/>} <b>Webcam</b>
         </button>
       </>}
       <button className="icon-button sound" title={soundLabel} aria-label={soundLabel}

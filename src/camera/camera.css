@@ -13,6 +13,8 @@
   scroll-margin-block: 20px;
 }
 
+.camera-panel .lucide-video-off { color: var(--danger); }
+
 .camera-tracking {
   display: flex;
   gap: 9px;
@@ -86,7 +88,14 @@
 
 .camera-modes button:hover { background: var(--hover); }
 .camera-modes [aria-pressed=true] { color: var(--accent); background: var(--mint); }
-.camera-options p { margin-top: 7px; font-size: 13px; font-weight: 400; }
+/* Size each set of descriptions for its longest line, keeping a readable floor. */
+#sensitivity-info { margin-top: 7px; font-size: clamp(12px, 2.93cqi, 13px); font-weight: 400; }
+#sensitivity-info .compact { display: none; }
+@container (width < 410px) {
+  #sensitivity-info { font-size: clamp(12px, 4.3cqi, 13px); }
+  #sensitivity-info span { display: none; }
+  #sensitivity-info .compact { display: inline; }
+}
 
 .camera-notes, .camera-calibrated, .calibration-result {
   display: flex;
@@ -130,7 +139,7 @@
   background: #142821;
 }
 
-.camera-preview video, .camera-preview canvas {
+.camera-preview video:not([hidden]), .camera-preview canvas {
   display: block;
   width: 100%;
   transform: scaleX(-1);
@@ -173,4 +182,5 @@
   color: var(--warning);
 }
 
+.camera-preview video[hidden] ~ .camera-reminder { position: static; }
 .camera-reminder button { padding: 6px; }

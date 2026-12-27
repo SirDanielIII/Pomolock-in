@@ -1,4 +1,4 @@
-import {Check, Play, RefreshCw, ScanFace, ShieldCheck, Square, Video} from 'lucide-react'
+import {Check, Play, RefreshCw, ScanFace, ShieldCheck, Square, Video, VideoOff} from 'lucide-react'
 import {useLocalPreference} from '../shared/storage.ts'
 import {screenPoints} from './pose.ts'
 import type {Sensitivity} from './tracking.ts'
@@ -14,7 +14,13 @@ const descriptions: Record<Sensitivity, string> = {
   strict: 'One screen. Detects smaller head turns and shorter glances.',
 }
 
-export default function Camera({enabled, tracking, sessionFeed, toggleTracking, canPreview, preview, togglePreview, calibrating, setCalibrationOpen,
+const compactDescriptions: Record<Sensitivity, string> = {
+  relaxed: '1-3 screens. Strong glances or closed eyes for 4s.',
+  balanced: 'One screen. Head turns and sustained glances.',
+  strict: 'One screen. Smaller turns and shorter glances.',
+}
+
+export default function Camera({enabled, tracking, sessionFeed, toggleTracking, canCalibrate, preview, togglePreview, calibrating, setCalibrationOpen,
   error, clearError, stopWithError}: CameraControls) {
   const {deviceId, setDeviceId, devices, listError, refresh, onReady, baseline, save, calibrationError} = useCameraSource(stopWithError)
   const [saved, setSensitivity] = useLocalPreference<Sensitivity>('cameraSensitivity', 'balanced')
@@ -27,7 +33,7 @@ export default function Camera({enabled, tracking, sessionFeed, toggleTracking, 
     <section className="panel camera-panel" id="webcam" tabIndex={-1} aria-labelledby="camera-heading">
       <div className="panel-header">
         <h2 className="panel-heading" id="camera-heading">
-          <Video size={21} /> Webcam
+          {enabled ? <Video size={21}/> : <VideoOff size={21}/>} Webcam
         </h2>
         <label className="camera-tracking">
           Tracking
@@ -53,17 +59,18 @@ export default function Camera({enabled, tracking, sessionFeed, toggleTracking, 
       </div>
       {!sessionFeed && (
         <div className="camera-actions">
-          <button className="camera-action" disabled={!canPreview} onClick={togglePreview}>
+          <button className="camera-action" onClick={togglePreview}>
             {preview ? <Square size={13} fill="currentColor"/> : <Play size={13} fill="currentColor"/>}
             {preview ? 'Stop preview' : 'Start preview'}
           </button>
-          <button className="camera-action" disabled={!canPreview || calibrating} onClick={() => setCalibrationOpen(true)} aria-haspopup="dialog">
+          <button className="camera-action" disabled={!canCalibrate || calibrating} onClick={() => setCalibrationOpen(true)} aria-haspopup="dialog">
             <ScanFace size={17}/>{baseline ? 'Recalibrate' : 'Calibrate'}
           </button>
         </div>
       )}
       <p id="camera-info">
-        {preview && !tracking ? 'Preview shows your live status without sending reminders.'
+        {tracking && !preview ? 'Tracking is active with the camera preview hidden.'
+          : preview && !sessionFeed ? 'Preview shows your live status without sending reminders.'
           : enabled && !sessionFeed
           ? 'Tracking will start with your focus timer.'
           : `During focus, get a reminder after ${reminderDelays.away}s looking away or ${reminderDelays.missing}s without a face in view.`}
@@ -71,8 +78,8 @@ export default function Camera({enabled, tracking, sessionFeed, toggleTracking, 
       {listError && <p role="status">Couldn’t list cameras. Refresh or try the default camera.</p>}
       {error && <p className="camera-error" role="alert">{error}</p>}
       {calibrationError && !calibrating && <p className="camera-error" role="alert">{calibrationError}</p>}
-      {(sessionFeed || (canPreview && preview)) && (
-        <Preview key={deviceId} deviceId={deviceId} tracking={tracking} sessionFeed={sessionFeed} stopPreview={togglePreview}
+      {(tracking || preview) && (
+        <Preview key={deviceId} deviceId={deviceId} tracking={tracking} sessionFeed={sessionFeed} preview={preview} togglePreview={togglePreview}
           options={{sensitivity, handwritten, baseline, reminderDelays}} onCalibrated={save}
           calibrating={calibrating} onClose={() => setCalibrationOpen(false)}
           onReady={onReady} onError={stopWithError} />
@@ -107,9 +114,9 @@ export default function Camera({enabled, tracking, sessionFeed, toggleTracking, 
             </button>
           ))}
         </div>
-        <p id="sensitivity-info" title={sensitivity === 'relaxed'
-          ? 'Only strong glances or closed eyes lasting 4 seconds count.' : undefined}>
-          {descriptions[sensitivity]}
+        <p id="sensitivity-info">
+          <span>{descriptions[sensitivity]}</span>
+          <span className="compact" title={descriptions[sensitivity]}>{compactDescriptions[sensitivity]}</span>
         </p>
         <label className="camera-notes">
           <input type="checkbox" checked={handwritten} aria-label="Handwritten Notes"

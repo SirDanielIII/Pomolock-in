@@ -32,7 +32,7 @@ export default function Settings({controller, page, onChange}: {
     dialog?.showModal()
     dialog?.querySelector<HTMLInputElement>('input[data-restore-focus=true]')?.focus()
   }, [])
-  return <dialog ref={ref} onCancel={close} aria-labelledby="settings-title">
+  return <dialog className="settings" ref={ref} onCancel={close} aria-labelledby="settings-title">
     <div className="panel-heading">
       <h2 id="settings-title">Settings</h2>
       <button className="icon-button" onClick={close} aria-label="Close settings"><X size={19}/></button>
@@ -42,25 +42,27 @@ export default function Settings({controller, page, onChange}: {
       <button aria-pressed={page === 'planning'} onClick={() => onChange('planning')}>AI Planning</button>
       <button aria-pressed={page === 'reminders'} onClick={() => onChange('reminders')}>Reminders</button>
     </div>
-    {page === 'planning' && <PlanningSettings close={close}/>}
-    {page === 'reminders' && <ReminderTiming/>}
-    {page === 'timer' && <form onSubmit={async e => {
-      e.preventDefault()
-      const data = new FormData(e.currentTarget)
-      if (await send({action:'configure', workDuration:Number(data.get('focus'))*60,
-        breakDuration:Number(data.get('rest'))*60, loops:Number(data.get('loops'))})) close()
-    }}>
-      <fieldset disabled={timer.timerRunning}>
-        <label>Focus (min)<TimerInput name="focus" value={durationMinutes(timer.workDuration)}/></label>
-        <label>Break (min)<TimerInput name="rest" value={durationMinutes(timer.breakDuration)}/></label>
-        <label>Rounds<TimerInput name="loops" value={timer.loops}/></label>
-        <button className="primary">Save settings</button>
-      </fieldset>
-      <p>{timer.timerRunning ? 'Pause to edit. Reset ends the current session.' : 'Saving starts a fresh session at round one.'}</p>
-      <button className="reset" type="button" onClick={async () => {
-        if (await send({action:'reset'})) close()
-      }}><RotateCcw size={15}/> Reset to defaults</button>
-      {error && <p role="alert">{error}</p>}
-    </form>}
+    <div className="settings-content" key={page}>
+      {page === 'planning' && <PlanningSettings close={close}/>}
+      {page === 'reminders' && <ReminderTiming/>}
+      {page === 'timer' && <form onSubmit={async e => {
+        e.preventDefault()
+        const data = new FormData(e.currentTarget)
+        if (await send({action:'configure', workDuration:Number(data.get('focus'))*60,
+          breakDuration:Number(data.get('rest'))*60, loops:Number(data.get('loops'))})) close()
+      }}>
+        <fieldset disabled={timer.timerRunning}>
+          <label>Focus (min)<TimerInput name="focus" value={durationMinutes(timer.workDuration)}/></label>
+          <label>Break (min)<TimerInput name="rest" value={durationMinutes(timer.breakDuration)}/></label>
+          <label>Rounds<TimerInput name="loops" value={timer.loops}/></label>
+          <button className="primary">Save settings</button>
+        </fieldset>
+        <p>{timer.timerRunning ? 'Pause to edit. Reset ends the current session.' : 'Saving starts a fresh session at round one.'}</p>
+        <button className="reset" type="button" onClick={async () => {
+          if (await send({action:'reset'})) close()
+        }}><RotateCcw size={15}/> Reset to defaults</button>
+        {error && <p role="alert">{error}</p>}
+      </form>}
+    </div>
   </dialog>
 }

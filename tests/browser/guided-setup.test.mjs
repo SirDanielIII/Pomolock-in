@@ -27,6 +27,54 @@ async function preview(t) {
   return {page, button, dialog, track, sameCamera}
 }
 
+test('muting in the popup stops an alert and calibration audio in other views', async t => {
+  const {page, button, dialog} = await preview(t)
+  const popup = await page.context().newPage()
+  await popup.goto(new URL('index.html', page.url()).href)
+  // Load the offscreen player as an inspectable extension page.
+  const audio = await page.context().newPage()
+  await audio.addInitScript(() => {
+    const Player = window.Audio
+    window.Audio = function() {
+      window.player = new Player()
+      window.player.loop = true
+      return window.player
+    }
+  })
+  await audio.goto(new URL('audio.html', page.url()).href)
+  await page.bringToFront()
+  await button('Calibrate').click()
+  await page.evaluate(() => {
+    const create = AudioContext.prototype.createOscillator
+    AudioContext.prototype.createOscillator = function() {
+      window.guideAudio = this
+      return create.call(this)
+    }
+  })
+  await popup.evaluate(() => chrome.runtime.sendMessage({target:'audio', cue:'break'}))
+  await audio.waitForFunction(() => !window.player.paused && window.player.currentTime > 0)
+  await button('Test sound').click()
+  await page.waitForFunction(() => window.guideAudio?.state === 'running')
+  await popup.getByRole('button', {name:'Mute sounds', exact:true}).click()
+  await audio.waitForFunction(() => window.player.paused && window.player.currentTime === 0)
+  await page.waitForFunction(() => window.guideAudio.state === 'closed')
+  await button('Test sound').waitFor({state:'hidden'})
+  assert.equal(await dialog.getByRole('checkbox', {name:'Sound Cues'}).isChecked(), false)
+  await popup.getByRole('button', {name:'Unmute sounds', exact:true}).click()
+  await button('Test sound').waitFor()
+  assert.ok(await audio.evaluate(() => window.player.paused))
+
+  // Unmuting during calibration should allow the next cue without a restart.
+  await button('Start calibration').click()
+  await button('Finish early').waitFor()
+  await popup.getByRole('button', {name:'Mute sounds', exact:true}).click()
+  await page.locator('.sound[aria-label="Unmute sounds"]').waitFor()
+  await popup.getByRole('button', {name:'Unmute sounds', exact:true}).click()
+  await page.locator('.sound[aria-label="Mute sounds"]').waitFor()
+  await button('Finish early').click()
+  await page.waitForFunction(() => window.guideAudio.state === 'running')
+})
+
 test('canceling guided setup keeps the existing calibration and starting focus elsewhere stops the guide', async t => {
   const {page, button, dialog, track, sameCamera} = await preview(t)
   await calibrateMainScreen(page)
@@ -41,9 +89,12 @@ test('canceling guided setup keeps the existing calibration and starting focus e
 
   await button('Recalibrate').click()
   await dialog.getByRole('button', {name:'Start calibration'}).click()
-  // A popup can start focus while the workspace modal is open. Tracking is off.
+  // Starting focus elsewhere cancels calibration but keeps the chosen preview.
   await page.evaluate(() => chrome.runtime.sendMessage({action:'start'}))
   await dialog.waitFor({state:'hidden'})
+  await page.getByText('Facing screen', {exact:true}).waitFor()
+  await sameCamera()
+  await button('Stop preview').click()
   await page.locator('video').waitFor({state:'detached'})
   await page.locator('iframe[src$="detector.html"]').waitFor({state:'detached'})
   await page.waitForFunction(item => item.readyState === 'ended', track)

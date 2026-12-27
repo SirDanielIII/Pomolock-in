@@ -1,20 +1,37 @@
 dialog {
-  width: min(352px, 92vw);
   color: var(--ink);
   background: var(--panel);
   border: none;
   border-radius: var(--radius);
-  padding: 23px;
   box-shadow: 0 0 0 1px var(--line), 0 14px 40px var(--shadow);
 }
 dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }
 dialog .panel-heading { justify-content: space-between; }
+/* Center a typical planning form, then let shorter tabs share its top edge. */
+.settings[open] {
+  --top: max(12px, 50dvh - 266px);
+  --inset: min(5vw, 19px);
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  width: min(420px, 94vw);
+  margin-block: var(--top) auto;
+  min-height: min(410px, 100dvh - 24px);
+  max-height: calc(100dvh - var(--top) - 12px);
+  padding: 16px 0 0;
+}
+.settings > .panel-heading { margin-inline: var(--inset); }
+.settings-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px var(--inset) 16px;
+}
+.settings-content > form > fieldset { margin-top: 0; }
 .settings-pages {
   display: flex;
   background: var(--soft);
   border-radius: 12px;
   padding: 4px;
-  margin: 12px 0 16px;
+  margin: 8px var(--inset);
 }
 .settings-pages button { flex: 1 0 auto; padding: 8px 5px; font-size: 13px; border-radius: 9px; }
 .settings-pages button:hover { background: var(--hover); }
@@ -38,6 +55,5 @@ dialog p { font-size: 13px; color: var(--muted); }
 .camera-timing [role=alert] { margin-top: 4px; color: var(--danger); }
 
 @media (max-width: 360px) {
-  dialog { padding: 16px; }
   .settings-pages button { font-size: 12px; }
 }

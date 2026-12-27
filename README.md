@@ -51,9 +51,11 @@ Webcam tracking and site reminders are both optional and start turned off. You c
 
 ### Webcam Reminders
 
-Choose a camera in the workspace and select **Start preview** to check your position. Preview shows a live estimate of where you’re looking and never sends reminders. Refreshing the same workspace tab restores open panels, goal drafts and an active preview. If you refresh during calibration, the guide reopens at the start. You can start a session without calibrating.
+Choose a camera in the workspace and select **Start preview** to check your position. The preview stays open through pauses, breaks and the end of a session until you select **Stop preview**. Refreshing the same workspace tab restores open panels, goal drafts and your preview choice. If you refresh during calibration, the guide reopens at the start. You can start a session without calibrating.
 
-Use **Webcam** in the top bar or **Tracking** in the panel to enable reminders. Keep the workspace open during focus. If you skip to a break or stop the timer, an active camera stays in preview with reminders off. Choose **Stop preview** to close the feed while keeping tracking enabled for the next focus. Pausing, reaching an automatic break, turning off tracking or closing the workspace ends the tracking feed.
+Use **Webcam** in the top bar or **Tracking** in the panel to enable reminders during focus. Keep the workspace open. **Stop preview** hides the video while tracking continues. To release the camera, turn off tracking and stop the preview, or close the workspace.
+
+Until you choose a preview setting, tracking shows video during focus. Pausing or reaching an automatic break releases the camera. Skipping to a break or stopping the timer keeps a visible feed open with reminders off.
 
 By default, you’ll get a pop-up after **10 seconds looking away** or **30 seconds without a face in view**. Each delay starts from zero when the camera switches between the two. You’ll get one reminder until you return to the screen. The focus timer keeps running.
 

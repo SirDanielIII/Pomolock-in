@@ -39,18 +39,19 @@ function simulateCameras() {
   }
 }
 
-test('webcam preview is opt-in, lists video inputs and releases each camera on switch, stop or focus', async t => {
+test('webcam preview is opt-in, survives focus and releases each camera on switch or stop', async t => {
   const {page, button, toggle, video, noFace} = await openWorkspace(t, {setupDevices:simulateCameras})
   const shortcut = button('Webcam tracking')
-  async function checkShortcut(status) {
-    const off = status === 'Webcam off'
-    const enabled = status === 'Tracking ready for focus' || status === 'Tracking on'
-    await shortcut.locator(off ? '.lucide-video-off' : '.lucide-video').waitFor()
+  async function checkShortcut(status, enabled = status === 'Tracking ready for focus' || status === 'Tracking on') {
+    const icon = enabled ? '.lucide-video' : '.lucide-video-off'
+    const color = el => getComputedStyle(el).color
+    const toolbarColor = await shortcut.locator(icon).evaluate(color)
+    assert.equal(await page.locator('#camera-heading').locator(icon).evaluate(color), toolbarColor)
     assert.equal(await shortcut.getAttribute('aria-description'), status)
     assert.equal(await shortcut.getAttribute('aria-pressed'), String(enabled))
     assert.equal(await toggle.getAttribute('aria-checked'), String(enabled))
-    const [red, green] = await shortcut.evaluate(el => getComputedStyle(el).color.match(/\d+/g).map(Number))
-    assert.ok(off ? red > green : green > red)
+    const [red, green] = toolbarColor.match(/\d+/g).map(Number)
+    assert.ok(enabled ? green > red : red > green)
   }
   await page.getByRole('heading', {name: 'Webcam'}).waitFor()
   await checkShortcut('Webcam off')
@@ -82,7 +83,7 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
   await noFace.waitFor()
   await checkShortcut('Preview on')
   await shortcut.click()
-  assert.equal(await toggle.getAttribute('aria-checked'), 'true')
+  await checkShortcut('Preview on', true)
   await shortcut.click()
   await checkShortcut('Preview on')
   assert.equal(await page.evaluate(() => window.tracks[0].readyState), 'live')
@@ -103,12 +104,17 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
   await button('Start preview').click()
   await noFace.waitFor()
   await button('Start focus').click()
+  await button('Pause').waitFor()
+  await checkShortcut('Preview on')
+  assert.equal(await page.evaluate(() => window.tracks[2].readyState), 'live')
+  await button('Stop preview').click()
   await video.waitFor({state: 'detached'})
   await page.waitForFunction(() => window.tracks[2].readyState === 'ended')
-  assert.ok(await button('Start preview').isDisabled())
+  assert.ok(await button('Start preview').isEnabled())
 
   await shortcut.click()
-  await noFace.waitFor()
+  await page.locator('.camera-stats').getByText(/% facing screen/).waitFor()
+  assert.ok(await video.isHidden())
   await checkShortcut('Tracking on')
   assert.equal(await page.evaluate(() => window.tracks[3].readyState), 'live')
   await shortcut.click()
@@ -118,6 +124,7 @@ test('webcam preview is opt-in, lists video inputs and releases each camera on s
   assert.ok(await button('Pause').isEnabled())
 
   await toggle.click()
+  await button('Start preview').click()
   await noFace.waitFor()
   await checkShortcut('Tracking on')
   await page.evaluate(() => {

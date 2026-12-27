@@ -20,7 +20,8 @@ interface PreviewProps {
   deviceId: string
   tracking: boolean
   sessionFeed: boolean
-  stopPreview: () => void
+  preview: boolean
+  togglePreview: () => void
   calibrating: boolean
   onClose: () => void
   options: TrackingOptions
@@ -29,7 +30,7 @@ interface PreviewProps {
   onError: (message: string) => void
 }
 
-export default function Preview({deviceId, tracking, sessionFeed, stopPreview, calibrating, onClose, options, onCalibrated, onReady, onError}: PreviewProps) {
+export default function Preview({deviceId, tracking, sessionFeed, preview, togglePreview, calibrating, onClose, options, onCalibrated, onReady, onError}: PreviewProps) {
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
@@ -37,18 +38,17 @@ export default function Preview({deviceId, tracking, sessionFeed, stopPreview, c
   const [dismissed, setDismissed] = useState(0)
   const analyze = !calibrating
 
+  // Visibility and timer changes must not reacquire the camera.
+  const cameraReady = useEffectEvent((id: string) => {
+    setReady(true)
+    if (!sessionFeed) video.current?.scrollIntoView({block:'nearest'})
+    onReady(id)
+  })
   useEffect(() => {
     const input = video.current
     if (!input) return
-    return watchCamera(input, {
-      deviceId, onError,
-      onReady(id) {
-        setReady(true)
-        if (!sessionFeed) input.scrollIntoView({block:'nearest'})
-        onReady(id)
-      },
-    })
-  }, [deviceId, sessionFeed, onReady, onError])
+    return watchCamera(input, {deviceId, onError, onReady: id => cameraReady(id)})
+  }, [deviceId, onError])
 
   // Each focus phase gets a fresh reminder clock without restarting the
   // camera or detector when the same feed switches to preview and back.
@@ -85,12 +85,12 @@ export default function Preview({deviceId, tracking, sessionFeed, stopPreview, c
   const away = result && result.status !== 'Facing screen' && result.status !== 'Taking notes'
   return <>
     <div className="camera-preview">
-      <video ref={video} muted playsInline aria-label="Camera preview" />
-      {analyze && <canvas ref={canvas} width={640} height={480} aria-hidden="true" />}
-      <div className="camera-status" data-away={away}>
+      <video ref={video} hidden={!preview} muted playsInline aria-label="Camera preview" />
+      {preview && analyze && <canvas ref={canvas} width={640} height={480} aria-hidden="true" />}
+      {preview && <div className="camera-status" data-away={away}>
         <span role="status">{status}</span>
         {tracking && away && <span>{result.awaySeconds}s away</span>}
-      </div>
+      </div>}
       {tracking && result?.alert && dismissed !== result.reminders && (
         <div role="alert" className="camera-reminder">
           {result.alert === 'missing' ? 'No face detected'
@@ -102,15 +102,12 @@ export default function Preview({deviceId, tracking, sessionFeed, stopPreview, c
       )}
     </div>
     {sessionFeed && <div className="camera-stats">
-      {tracking ? <>
+      {tracking ?
         <span title="Share of time facing the screen since tracking started">
           {result?.percent == null ? 'Starting tracking…' : result.percent + '% facing screen'}
         </span>
-        <span>{result?.reminders ?? 0} {result?.reminders === 1 ? 'reminder' : 'reminders'}</span>
-      </> : <>
-        <span>Preview · Reminders off</span>
-        <button onClick={stopPreview}>Stop preview</button>
-      </>}
+        : <span>Preview · Reminders off</span>}
+      <button onClick={togglePreview}>{preview ? 'Stop preview' : 'Start preview'}</button>
     </div>}
     {calibrating && ready && <GuidedSetup key={options.sensitivity + '-' + options.handwritten}
       source={video} options={options} onError={onError} onCancel={onClose}

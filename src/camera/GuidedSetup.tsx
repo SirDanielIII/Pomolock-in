@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState, type RefObject} from 'react'
 import {AudioLines, CircleCheck, RotateCcw, ScanFace, ShieldCheck, X} from 'lucide-react'
-import {useLocalValue} from '../shared/storage'
+import {watchStorage} from '../shared/storage'
 import {watchFace} from './capture'
 import {createGuide, type GuideView} from './guide'
 import {createGuideCues} from './guideCues'
@@ -27,10 +27,10 @@ export default function GuidedSetup({source, options, onApply, onCancel, onError
   const dialog = useRef<HTMLDialogElement>(null)
   const mirror = useRef<HTMLVideoElement>(null)
   const audio = useRef<ReturnType<typeof createGuideCues> | null>(null)
-  const muted = useLocalValue('muted', false)
+  const [muted, setMuted] = useState(false)
   const [sound, setSound] = useState<boolean>()
-  const [audioFailed, setAudioFailed] = useState(false)
   const withSound = sound ?? !muted
+  const [audioFailed, setAudioFailed] = useState(false)
   const [screens, setScreens] = useState(1 + (options.baseline?.monitors?.length ?? 0))
   const [run, setRun] = useState<ReturnType<typeof createGuide>>()
   const [view, setView] = useState<GuideView>()
@@ -38,6 +38,16 @@ export default function GuidedSetup({source, options, onApply, onCancel, onError
   const [failed, setFailed] = useState(false)
   const relaxed = options.sensitivity === 'relaxed'
   const [hidden, setHidden] = useState(document.hidden)
+
+  // The speaker in another view can mute a running guide or a sound test.
+  useEffect(() => watchStorage(chrome.storage.local, 'muted', value => {
+    setMuted(!!value)
+    if (value) {
+      // Preserve an explicit opt-out when the global speaker is turned back on.
+      setSound(previous => previous === false ? false : undefined)
+      stopSound()
+    }
+  }), [])
 
   useEffect(() => {
     const el = dialog.current!
@@ -56,6 +66,11 @@ export default function GuidedSetup({source, options, onApply, onCancel, onError
   }, [source])
 
   const running = !!run && (!view || view.kind === 'running')
+  // After unmuting, play only future prompts without restarting the current step.
+  useEffect(() => {
+    if (running && withSound) audio.current ??= createGuideCues()
+  }, [running, withSound])
+
   useEffect(() => {
     const input = source.current
     if (!running || !run || !input) return

@@ -3,6 +3,24 @@ import test from 'node:test'
 import {allowedPresets} from '../../src/sites/presets.ts'
 import {launchExtension} from './fixtures/extension.mjs'
 
+test('sensitivity hints fit on one line as the webcam panel changes width', async t => {
+  const {open} = await launchExtension(t)
+  const page = await open('workspace.html')
+  const hint = page.locator('#sensitivity-info')
+  for (const mode of ['Relaxed', 'Balanced', 'Strict']) {
+    await page.getByRole('button', {name:mode, exact:true}).click()
+    await page.evaluate(() => document.fonts.ready)
+    for (const width of [360, 761, 1023, 1024, 1280, 1440]) {
+      await page.setViewportSize({width, height:800})
+      assert.ok(await hint.evaluate(el => {
+        const style = getComputedStyle(el)
+        return parseFloat(style.fontSize) >= 12 && el.scrollWidth <= el.clientWidth &&
+          el.offsetHeight <= Math.ceil(parseFloat(style.lineHeight))
+      }), mode + ' at ' + width)
+    }
+  }
+})
+
 test('reload resumes only the current workspace and a long list keeps all columns in place', async t => {
   const {open} = await launchExtension(t)
   const page = await open('workspace.html')
