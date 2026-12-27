@@ -98,44 +98,44 @@ test('Calibrate alone guides Balanced through the eyes, beeps, finishes and rele
     }
   })
   await click('Calibrate')
-  const dialog = page.getByRole('dialog', {name:'Webcam calibration'})
+  const dialog = page.getByRole('dialog', {name:'Webcam Calibration'})
   const track = await dialog.locator('video').evaluateHandle(el => el.srcObject.getVideoTracks()[0])
   await click('Test sound')
   await page.waitForFunction(() => window.tones === 1)
   await click('Start calibration')
   for (const [prompt, index] of [
-    ['Face your main screen',0], ['Eyes closed',5], ['Eyes back to center',0],
-    ['Eyes down to the keyboard',1], ['Eyes back to center',0],
-    ['Eyes on the top dot',7], ['Eyes back to center',0],
-    ['Eyes above the screen',6], ['Eyes back to center',0],
-    ['Eyes on the bottom dot',4], ['Eyes back to center',0],
-    ['Eyes on the top left dot',8], ['Eyes back to center',0],
-    ['Eyes on the top right dot',9], ['Eyes back to center',0],
-    ['Eyes on the left dot',10], ['Eyes back to center',0],
-    ['Eyes on the right dot',11], ['Eyes back to center',0],
-    ['Eyes on the bottom left dot',12], ['Eyes back to center',0],
-    ['Eyes on the bottom right dot',13], ['Eyes back to center',0], ['Face the main screen again',0],
-    ['Eyes closed again',5], ['Eyes back to center',0], ['Eyes down again',1], ['Eyes back to center',0],
-    ['Eyes up',6], ['Eyes back to center',0],
-    ['Eyes left',3], ['Eyes back to center',0], ['Eyes right',2], ['Eyes back to center',0],
-    ['Turn your head',14], ['Back to center',0], ['Move out of view',15],
+    ['Face Your Main Screen',0], ['Eyes Closed',5], ['Eyes Back to Center',0],
+    ['Eyes Down to the Keyboard',1], ['Eyes Back to Center',0],
+    ['Eyes on the Top Dot',7], ['Eyes Back to Center',0],
+    ['Eyes Above the Screen',6], ['Eyes Back to Center',0],
+    ['Eyes on the Bottom Dot',4], ['Eyes Back to Center',0],
+    ['Eyes on the Top Left Dot',8], ['Eyes Back to Center',0],
+    ['Eyes on the Top Right Dot',9], ['Eyes Back to Center',0],
+    ['Eyes on the Left Dot',10], ['Eyes Back to Center',0],
+    ['Eyes on the Right Dot',11], ['Eyes Back to Center',0],
+    ['Eyes on the Bottom Left Dot',12], ['Eyes Back to Center',0],
+    ['Eyes on the Bottom Right Dot',13], ['Eyes Back to Center',0], ['Face the Main Screen Again',0],
+    ['Eyes Closed Again',5], ['Eyes Back to Center',0], ['Eyes Down Again',1], ['Eyes Back to Center',0],
+    ['Eyes Up',6], ['Eyes Back to Center',0],
+    ['Eyes Left',3], ['Eyes Back to Center',0], ['Eyes Right',2], ['Eyes Back to Center',0],
+    ['Turn Your Head',14], ['Back to Center',0], ['Move Out of View',15],
   ]) {
     await dialog.getByRole('heading', {name:prompt, exact:true}).waitFor()
     await page.evaluate(i => { window.pose = i }, index)
-    if (prompt === 'Face your main screen' || prompt.endsWith(' dot')) {
+    if (prompt === 'Face Your Main Screen' || prompt.endsWith(' Dot')) {
       const [x, y] = await dialog.locator('.guide-dot').evaluate(dot => {
         const r = dot.getBoundingClientRect()
         return [(r.x + r.width / 2) / innerWidth, (r.y + r.height / 2) / innerHeight]
       })
-      const targetX = prompt.includes('left') ? .05 : prompt.includes('right') ? .95 : .5
-      const targetY = prompt.includes('top') ? .05 : prompt.includes('bottom') ? .95 : .5
+      const targetX = prompt.includes('Left') ? .05 : prompt.includes('Right') ? .95 : .5
+      const targetY = prompt.includes('Top') ? .05 : prompt.includes('Bottom') ? .95 : .5
       assert.ok(Math.abs(x - targetX) < .05, prompt + ' at ' + x)
       assert.ok(Math.abs(y - targetY) < .05, prompt + ' at ' + y)
     }
-    if (prompt === 'Eyes down to the keyboard') assert.equal(await page.evaluate(() => window.tones), 2)
-    if (prompt === 'Face the main screen again') assert.equal(await page.evaluate(() => window.tones), 12)
+    if (prompt === 'Eyes Down to the Keyboard') assert.equal(await page.evaluate(() => window.tones), 2)
+    if (prompt === 'Face the Main Screen Again') assert.equal(await page.evaluate(() => window.tones), 12)
   }
-  await dialog.getByText('Calibration complete', {exact:true}).waitFor()
+  await dialog.getByText('Calibration Complete', {exact:true}).waitFor()
   await dialog.getByText('9 of 9 screen points captured.', {exact:true}).waitFor()
   const scores = await dialog.locator('li b').allTextContents()
   assert.equal(scores.length, 8)
@@ -144,10 +144,10 @@ test('Calibrate alone guides Balanced through the eyes, beeps, finishes and rele
     assert.ok(total >= 4 && matched >= .7 * total, score)
   }
   await page.evaluate(() => { window.pose = 0 })
-  await click('Retry Eyes up')
-  await dialog.getByRole('heading', {name:'Eyes up', exact:true}).waitFor()
+  await click('Retry Eyes Up')
+  await dialog.getByRole('heading', {name:'Eyes Up', exact:true}).waitFor()
   await page.evaluate(() => { window.pose = 6 })
-  await dialog.getByText('Calibration complete', {exact:true}).waitFor()
+  await dialog.getByText('Calibration Complete', {exact:true}).waitFor()
   const retried = await dialog.locator('li b').allTextContents()
   assert.deepEqual(retried.filter((_, i) => i !== 3), scores.filter((_, i) => i !== 3))
   const [up, count] = retried[3].split('/').map(Number)
@@ -310,12 +310,12 @@ test('eye-only gaze drives live labels, handwritten notes and one reminder in th
   await page.getByRole('switch', {name:'Camera tracking'}).click()
   await click('Start focus')
   await page.locator('.camera-stats').waitFor()
-  await page.getByRole('checkbox', {name:'Handwritten notes'}).check()
+  await page.getByRole('checkbox', {name:'Handwritten Notes'}).check()
   await look(1, 'Taking notes')
-  await page.getByRole('checkbox', {name:'Handwritten notes'}).uncheck()
+  await page.getByRole('checkbox', {name:'Handwritten Notes'}).uncheck()
   await look(1, 'Looking down')
   const reminder = await context.waitForEvent('page', {timeout:20_000})
-  await reminder.getByRole('heading', {name:'Still there?'}).waitFor()
+  await reminder.getByRole('heading', {name:'Still There?'}).waitFor()
   assert.equal(await page.evaluate(async () => (await chrome.storage.local.get('timer')).timer.stats.away), 1)
   await page.bringToFront()
   await page.locator('.camera-reminder').filter({hasText:'Away for 10 seconds.'}).waitFor()

@@ -37,10 +37,10 @@ test('a browser restart restores the deadline and theme, clears session-only key
   assert.equal(restored.alarm.scheduledTime,deadline)
 })
 
-for (const provider of ['Gemini API', 'OpenAI-compatible']) {
+for (const provider of ['Gemini API', 'OpenAI-Compatible']) {
   test(provider + ' remembers a key across restarts only while opted in', {timeout:45000}, async t => {
     const browser = await launchExtension(t, {persistent:true})
-    const custom = provider === 'OpenAI-compatible'
+    const custom = provider === 'OpenAI-Compatible'
     const baseUrl = 'https://ai.example.test:9443/team/v1'
     const key = custom ? 'synthetic-endpoint-key' : 'synthetic-gemini-key'
     const header = custom ? 'Bearer ' + key : key
@@ -78,7 +78,7 @@ for (const provider of ['Gemini API', 'OpenAI-compatible']) {
     let page = await workspace(browser)
     const click = name => page.getByRole('button', {name, exact:true}).click()
     const field = name => page.getByLabel(name, {exact:true})
-    const password = () => field(custom ? 'API key (optional)' : 'Gemini API key')
+    const password = () => field(custom ? 'API Key (Optional)' : 'Gemini API Key')
     const copy = () => page.getByRole('button', {name:'Copy API key', exact:true})
     const remember = () => page.getByRole('checkbox', {name:'Remember API key on this device', exact:true})
     const save = async name => {
@@ -103,14 +103,14 @@ for (const provider of ['Gemini API', 'OpenAI-compatible']) {
     }
 
     await click('Settings')
-    await click('AI planning')
+    await click('AI Planning')
     await page.getByRole('radio', {name:provider, exact:true}).check()
     if (custom) await field('Base URL').fill(baseUrl)
     await password().fill(key)
     assert.ok(!await remember().isChecked())
     await remember().check()
     const warning = page.getByRole('dialog').getByText(
-      'Encrypted on this device. Anyone using your Chrome profile can still use this key. Avoid shared devices.',
+      'Encrypted on this device. Anyone using your Chrome profile can still use this key.',
       {exact:true},
     )
     await warning.waitFor()
@@ -187,6 +187,12 @@ for (const provider of ['Gemini API', 'OpenAI-compatible']) {
 
     page = await workspace(await browser.restart())
     await click('Plan with AI')
+    if (custom) {
+      await page.getByText(/to reconnect your model in Settings/).waitFor()
+      assert.ok(await field('Base URL').isHidden())
+      await click('Change provider')
+      assert.equal(await field('Base URL').inputValue(), baseUrl)
+    }
     await password().waitFor()
     assert.equal(await password().inputValue(), '')
     assert.doesNotMatch(await password().getAttribute('placeholder') ?? '', /•/)

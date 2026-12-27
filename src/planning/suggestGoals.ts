@@ -3,7 +3,7 @@ import {askNano, nanoAvailability, type NanoState} from './nano.ts'
 import {askEndpoint} from './endpoint.ts'
 import {readKey} from './credentials.ts'
 
-export const providerNames = {api: 'Gemini API', nano: 'Gemini Nano', openai: 'OpenAI-compatible'} as const
+export const providerNames = {api: 'Gemini API', nano: 'Gemini Nano', openai: 'OpenAI-Compatible'} as const
 export type Provider = keyof typeof providerNames
 export type Plan = {
   steps: string[]

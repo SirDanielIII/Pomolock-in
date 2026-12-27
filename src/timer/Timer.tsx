@@ -17,11 +17,11 @@ export default function Timer({controller, customize}: {controller: TimerControl
   const paused = !running && (!focus || timer.remainingTime < workDuration || loopsCurrent > 1)
   const duration = focus ? workDuration : breakDuration
   const phase = focus ? 'Focus' : 'Break'
-  return <section className="panel timer" aria-label="Pomodoro timer">
+  return <section className="panel timer" aria-label="Pomodoro Timer">
     <div className={focus ? 'landscape' : 'landscape break'}>
       <div className="phase" aria-live="polite">
         {focus ? <Clock size={15}/> : <Coffee size={15}/>}
-        {timer.stats.finished ? 'Session complete' : phase + (paused ? ' paused' : '')}
+        {timer.stats.finished ? 'Session Complete' : phase + (paused ? ' Paused' : '')}
       </div>
       <div role="timer" className={seconds >= 3600 ? 'digits long' : 'digits'}>{formatTime(seconds)}</div>
       <div className="round">{timer.stats.finished ? timer.stats.completed + ' of ' + loops + ' rounds done' : 'Round ' + loopsCurrent + ' of ' + loops}</div>
@@ -40,7 +40,7 @@ export default function Timer({controller, customize}: {controller: TimerControl
     </div>
     {error && <p role="alert">{error}</p>}
     <div className="preset-heading">
-      <span>Focus / break <small>· min</small></span>
+      <span>Focus / Break <small>· min</small></span>
       <button onClick={customize}><SlidersHorizontal size={15}/> Customize</button>
     </div>
     <div className="presets">

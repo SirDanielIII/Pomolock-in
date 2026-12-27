@@ -57,7 +57,7 @@ export async function openPlanner(t, status = 200) {
   await page.getByRole('button', { name: 'Edit Unrelated example task' }).waitFor()
   await draft.fill('Study astronomy')
   await click('Plan with AI')
-  const key = page.getByLabel('Gemini API key', { exact: true })
+  const key = page.getByLabel('Gemini API Key', { exact: true })
   await key.waitFor()
   assert.equal(await key.getAttribute('type'), 'password')
   assert.doesNotMatch(await page.locator('.ai-settings').first().innerText(), /Gemini \d|Flash-Lite/i)
@@ -80,7 +80,7 @@ export async function openPlanner(t, status = 200) {
   }
   const settings = async () => {
     await click('Settings')
-    await click('AI planning')
+    await click('AI Planning')
   }
   return { page, click, requests, checks, saveKey, settings }
 }

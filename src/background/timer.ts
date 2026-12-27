@@ -15,15 +15,15 @@ const ACTIONS = new Set<TimerMessage['action']>([
 ])
 
 const notices: Record<TimerEvent, [string, string]> = {
-  start: ['Timer started', 'Your session is running.'],
-  pause: ['Timer paused', 'Resume whenever you’re ready.'],
-  stop: ['Timer stopped', 'Your next session is ready.'],
-  reset: ['Timer reset', 'Default durations and cycles restored.'],
-  break: ['Time for a break', 'Take a moment to recharge.'],
-  work: ['Back to focus', 'Your next focus block has started.'],
-  complete: ['Session complete', 'You’ve reached the end of your session.'],
-  away: ['Still there?', 'Look back at your screen when you’re ready.'],
-  distracted: ['Focus paused', 'You chose to close this site during focus. Resume when you’re ready.'],
+  start: ['Timer Started', 'Your session is running.'],
+  pause: ['Timer Paused', 'Resume whenever you’re ready.'],
+  stop: ['Timer Stopped', 'Your next session is ready.'],
+  reset: ['Timer Reset', 'Default durations and cycles restored.'],
+  break: ['Time for a Break', 'Take a moment to recharge.'],
+  work: ['Back to Focus', 'Your next focus block has started.'],
+  complete: ['Session Complete', 'You’ve reached the end of your session.'],
+  away: ['Still There?', 'Look back at your screen when you’re ready.'],
+  distracted: ['Focus Paused', 'You chose to close this site during focus. Resume when you’re ready.'],
 }
 
 async function reconcileAlarm(deadline: number | null) {
@@ -64,12 +64,19 @@ export function registerTimer(
     const state = refreshPrefs ? await loadPreferences(saved) : saved
     const result = transition(state, message)
     const { event } = result
-    const timer = event === 'stop' ? await loadPreferences(result.timer) : result.timer
+    let timer = event === 'stop' ? await loadPreferences(result.timer) : result.timer
     if (!saved || message.action === 'configure' || message.action === 'reset') {
       const { workDuration, breakDuration, loops } = timer
       await chrome.storage.sync.set({ timerSettings: { workDuration, breakDuration, loops } })
     }
-    if (timer !== saved) await chrome.storage.local.set({ timer })
+    if (timer !== saved) {
+      // Send the cause with the snapshot so every open view can distinguish
+      // a manual change from an alarm. A read alone preserves the snapshot.
+      timer = {...timer}
+      if (result.skipped || event === 'stop') timer.manualTransition = result.skipped ? 'skip' : 'stop'
+      else delete timer.manualTransition
+      await chrome.storage.local.set({ timer })
+    }
     await reconcileAlarm(timer.endsAt)
 
     // Chrome 120 can delay alarms shorter than 30 seconds. Use the worker's
@@ -81,7 +88,7 @@ export function registerTimer(
     // Feedback is best effort. Do not hold the command queue while sounds play.
     if (event) {
       const [title, text] = event === 'away' && message.action === 'away' && message.missingFace
-        ? ['No face detected', 'Move back into the camera view. Your focus timer is still running.']
+        ? ['No Face Detected', 'Move back into the camera view. Your focus timer is still running.']
         : notices[event]
       const reminder = showReminder?.(event, title, text, result.skipped ?? false)
       void chrome.notifications.create('pomolock-timer', {

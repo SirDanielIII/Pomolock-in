@@ -26,7 +26,7 @@ export function registerSiteGuard(dispatch: (message: TimerMessage) => Promise<T
       if (url && checkSite(rules, url, '', []) === 'pause') await chrome.tabs.remove(tab.id)
     } else if (decision === 'remind' && Date.now() - lastReminder > 60_000) {
       lastReminder = Date.now()
-      const title = 'Quick focus check'
+      const title = 'Quick Focus Check'
       const message = 'No goal keywords matched this page. Is it part of your current task?'
       showReminder('goal', title, message)
       await chrome.notifications.create('goal-check', {

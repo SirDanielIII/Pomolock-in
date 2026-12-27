@@ -48,9 +48,9 @@ test('startup encrypts both legacy credentials before the planner opens, includi
 
   // Moving each credential back to session storage proves it survived migration intact.
   const click = name => page.getByRole('button', {name, exact:true}).click()
-  for (const provider of ['Gemini API', 'OpenAI-compatible']) {
+  for (const provider of ['Gemini API', 'OpenAI-Compatible']) {
     await click('Settings')
-    await click('AI planning')
+    await click('AI Planning')
     await page.getByRole('radio', {name:provider, exact:true}).check()
     const remember = page.getByRole('checkbox', {name:'Remember API key on this device'})
     assert.ok(await remember.isChecked())
@@ -73,13 +73,15 @@ test('damaged credentials, an endpoint path change and a lost profile key prompt
   await ready.waitFor()
   const {geminiKey, endpointKey} = await page.evaluate(names => chrome.storage.local.get(names), names)
   await set({geminiKey:{...geminiKey, ciphertext:endpointKey.ciphertext}})
-  await page.getByLabel('Gemini API key', {exact:true}).waitFor()
+  await page.getByLabel('Gemini API Key', {exact:true}).waitFor()
   await page.getByText(/unlock your saved key/).waitFor()
   await set({aiProvider:'openai'})
   await ready.waitFor()
   await set({endpoint:{...endpoint, baseUrl:baseUrl + '/other'}})
-  const password = page.getByLabel('API key (optional)', {exact:true})
-  await password.waitFor()
+  const reconnect = page.getByText(/to reconnect your model in Settings/)
+  const password = page.getByLabel('API Key (Optional)', {exact:true})
+  await reconnect.waitFor()
+  assert.ok(await password.isHidden())
   await set({endpoint})
   await ready.waitFor()
   await page.evaluate(() => new Promise((resolve, reject) => {
@@ -89,10 +91,11 @@ test('damaged credentials, an endpoint path change and a lost profile key prompt
   }))
   await page.reload()
   await page.getByRole('button', {name:'Close planner'}).waitFor()
+  await reconnect.waitFor()
+  await page.getByRole('button', {name:'Change provider'}).click()
   await password.waitFor()
   assert.equal(await password.inputValue(), '')
   await page.getByRole('button', {name:'Remove endpoint key'}).click()
-  await page.getByRole('button', {name:'Change provider'}).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('radio', {name:'Gemini API', exact:true}).check()
   await dialog.getByRole('button', {name:'Remove key', exact:true}).click()
@@ -107,7 +110,7 @@ test('opting out removes the remembered copy even if the session write is interr
   await page.evaluate(key => chrome.storage.local.set({geminiKey:key}), legacy.geminiKey)
   const click = name => page.getByRole('button', {name, exact:true}).click()
   await click('Settings')
-  await click('AI planning')
+  await click('AI Planning')
   await page.getByRole('checkbox', {name:'Remember API key on this device'}).uncheck()
   await page.evaluate(() => {
     chrome.storage.session.set = async () => { throw new Error('Simulated interruption') }
@@ -132,7 +135,7 @@ test('unavailable encryption never persists plaintext and still allows a session
   await page.evaluate(data => chrome.storage.local.set(data), legacy)
   const click = name => page.getByRole('button', {name, exact:true}).click()
   await click('Plan with AI')
-  const input = page.getByLabel('Gemini API key', {exact:true})
+  const input = page.getByLabel('Gemini API Key', {exact:true})
   await input.fill('new-test-key')
   const remember = page.getByRole('checkbox', {name:'Remember API key on this device'})
   await remember.check()

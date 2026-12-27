@@ -12,9 +12,16 @@ export function useReminderDelays() {
   return [delays, setDelays] as const
 }
 
-function DelayInput({label, seconds, save}: {label:string; seconds:number; save:(value:number) => void}) {
+// Keep the original session keys independent of the displayed headings.
+const delayFields = {
+  away: {label:'Looking Away', draftKey:'delay-Looking away'},
+  missing: {label:'No Face Detected', draftKey:'delay-No face detected'},
+}
+
+function DelayInput({kind, seconds, save}: {kind:keyof typeof delayFields; seconds:number; save:(value:number) => void}) {
+  const {label, draftKey} = delayFields[kind]
   // Don't shorten a live timer while the user is midway through typing a value.
-  const [draft, setDraft] = useTabState<string | undefined>('delay-' + label, undefined)
+  const [draft, setDraft] = useTabState<string | undefined>(draftKey, undefined)
   const invalid = draft !== undefined && !validDelay(Number(draft))
   return <div>
     <label>
@@ -45,11 +52,11 @@ function DelayInput({label, seconds, save}: {label:string; seconds:number; save:
 export default function ReminderTiming() {
   const [delays, onChange] = useReminderDelays()
   return <section className="camera-timing">
-    <h3><Bell size={16}/>Webcam reminder timing</h3>
+    <h3><Bell size={16}/>Webcam Reminder Timing</h3>
     <p>These delays apply to all three sensitivity modes. Press Enter or leave a field to save.</p>
-    <fieldset aria-label="Webcam reminder delays">
-      <DelayInput label="Looking away" seconds={delays.away} save={away => onChange({...delays, away})}/>
-      <DelayInput label="No face detected" seconds={delays.missing} save={missing => onChange({...delays, missing})}/>
+    <fieldset aria-label="Webcam Reminder Delays">
+      <DelayInput kind="away" seconds={delays.away} save={away => onChange({...delays, away})}/>
+      <DelayInput kind="missing" seconds={delays.missing} save={missing => onChange({...delays, missing})}/>
     </fieldset>
     <button className="reset" type="button" onClick={() => onChange(defaultReminderDelays)}>
       <RotateCcw size={15}/>Reset to defaults

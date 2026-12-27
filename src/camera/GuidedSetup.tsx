@@ -8,6 +8,13 @@ import {screenPoints, type Reference} from './pose'
 import type {TrackingOptions} from './tracking'
 import './guided.css'
 
+// The same prompts are spoken and used in full-sentence retry messages.
+// Only the on-screen headings need title case.
+function stepHeading(prompt: string) {
+  return prompt.split(' ').map(word => ['of', 'on', 'the', 'to'].includes(word)
+    ? word : word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+}
+
 interface Props {
   source: RefObject<HTMLVideoElement | null>
   options: TrackingOptions
@@ -126,7 +133,7 @@ export default function GuidedSetup({source, options, onApply, onCancel, onError
 
   return <dialog className="guide" data-running={running} ref={dialog} aria-labelledby="guide-title" onCancel={onCancel}>
     <div className="panel-header">
-      <h2 id="guide-title"><ScanFace size={22}/> Webcam calibration</h2>
+      <h2 id="guide-title"><ScanFace size={22}/> Webcam Calibration</h2>
       <button className="icon-button" aria-label="Close calibration" onClick={onCancel}><X size={18}/></button>
     </div>
     <div className="guide-body">
@@ -136,10 +143,10 @@ export default function GuidedSetup({source, options, onApply, onCancel, onError
       </div>
       <div className="guide-content">
         {!run ? <>
-          <h3>Get comfortable</h3>
+          <h3>Get Comfortable</h3>
           <p>Sit how you normally work and center your face in the preview. Follow each prompt until the countdown ends.</p>
           {relaxed ? <fieldset>
-            <legend>How many screens do you use?</legend>
+            <legend>How Many Screens Do You Use?</legend>
             {[1,2,3].map(n => <label key={n}><input type="radio" name="screens" checked={screens === n}
               onChange={() => setScreens(n)}/>{n} {n === 1 ? 'screen' : 'screens'}</label>)}
           </fieldset> : <p>Maximize this window. A green dot will appear at nine positions, one at a time. Keep your head still for prompts starting with “Eyes”. Allow about two minutes.</p>}
@@ -147,37 +154,37 @@ export default function GuidedSetup({source, options, onApply, onCancel, onError
             <label><input type="checkbox" checked={withSound} onChange={event => {
               setSound(event.target.checked)
               if (!event.target.checked) stopSound()
-            }}/> Sound cues</label>
+            }}/> Sound Cues</label>
             {withSound && <button onClick={testSound}><AudioLines size={16}/>Test sound</button>}
           </div>
           <p className="guide-note">{!withSound
             ? 'Eyes back to center after four seconds when sound is off.'
             : 'Eyes back to center at the double beep. Voice prompts use a local English voice when available.'}</p>
           {audioFailed && <p role="alert">Couldn’t play the beep. Check your audio output or follow the countdown.</p>}
-        </> : !view ? <h3 role="status">Starting the detector…</h3> : view.kind === 'running' ?
+        </> : !view ? <h3 role="status">Starting the Detector…</h3> : view.kind === 'running' ?
           <div className="guide-cue">
             {view.dot && <span className="guide-dot" data-edge={view.dot} aria-hidden="true"/>}
             <div className="guide-stage">Step {view.step} of {view.total} · {view.phase}</div>
             <progress max={view.total} value={view.step} aria-label="Calibration progress"/>
             <div aria-live="polite" aria-atomic="true">
-              <h3>{view.title}</h3>
+              <h3>{stepHeading(view.title)}</h3>
               <p>{view.hint}</p>
             </div>
             <strong>{view.status}</strong>
           </div> : view.kind === 'retry' ? <div role="alert">
-            <h3>{view.title}</h3><p>{view.message}</p>
+            <h3>{stepHeading(view.title)}</h3><p>{view.message}</p>
           </div> : <>
-            <h3 aria-live="polite">{view.early ? 'Review your calibration' : 'Calibration complete'}</h3>
+            <h3 aria-live="polite">{view.early ? 'Review Your Calibration' : 'Calibration Complete'}</h3>
             <p>{relaxed ? 'Calibrated for ' + (1 + (view.reference.monitors?.length ?? 0)) +
               (view.reference.monitors?.length ? ' screens.' : ' screen.')
               : view.reference.eyes ? screenPoints(view.reference) + ' of 9 screen points captured.' : 'Face position captured. Eye tuning was skipped.'}</p>
             {view.scores.length > 0 && <>
-              <p className="guide-note">Samples that matched each movement</p>
+              <p className="guide-note">Samples That Matched Each Movement</p>
               <ul>{view.scores.map((score, i) => <li key={score.title}>
                 {!score.advice && <CircleCheck size={16}/>}
-                <span>{score.title}{score.advice && <small>{score.advice}</small>}</span>
+                <span>{stepHeading(score.title)}{score.advice && <small>{score.advice}</small>}</span>
                 <b>{score.matched} / {score.total}</b>
-                <button className="icon-button" aria-label={'Retry ' + score.title} title="Retry this check"
+                <button className="icon-button" aria-label={'Retry ' + stepHeading(score.title)} title="Retry this check"
                   disabled={saving} onClick={() => retryCheck(i)}><RotateCcw size={15}/></button>
               </li>)}</ul>
             </>}

@@ -61,7 +61,7 @@ test('workspace shows live head turns and reminds for sideways looks while allow
   await page.getByText('Calibrated', {exact:true}).waitFor()
   await look(1, 'Looking down')
   await page.getByText('1s away', {exact:true}).waitFor()
-  await page.getByRole('checkbox', {name:'Handwritten notes'}).check()
+  await page.getByRole('checkbox', {name:'Handwritten Notes'}).check()
   await page.getByText('Taking notes', {exact:true}).waitFor()
   // Stay down past the actual alert threshold. No popup or away count is due.
   await page.waitForTimeout(11_000)
@@ -71,7 +71,7 @@ test('workspace shows live head turns and reminds for sideways looks while allow
   // Apply the new delay during focus without restarting the camera or session.
   await click('Settings')
   await click('Reminders')
-  const away = page.getByRole('spinbutton', {name:/Looking away/})
+  const away = page.getByRole('spinbutton', {name:/Looking Away/})
   await away.fill('3')
   await away.blur()
   await click('Close settings')
@@ -81,7 +81,7 @@ test('workspace shows live head turns and reminds for sideways looks while allow
   const reminder = await popup
   const elapsed = performance.now() - start
   assert.ok(elapsed >= 2800 && elapsed < 9000, 'Expected a 3s sideways-look alert, got ' + elapsed + ' ms')
-  await reminder.getByRole('heading', {name:'Still there?'}).waitFor()
+  await reminder.getByRole('heading', {name:'Still There?'}).waitFor()
   assert.equal(await count(), 1)
   await page.bringToFront()
   await page.locator('.camera-reminder').filter({hasText:'Away for 3 seconds.'}).waitFor()

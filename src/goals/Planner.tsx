@@ -25,25 +25,24 @@ export default function Planner({openPlanningSettings, ...props}: PlannerProps) 
   const needsSetup = !provider || needsEndpoint || (provider === 'api' && !canUseKey(geminiStorage))
   return <div className="goal-plan">
     <div className="plan-provider">
-      <span>{provider ? providerNames[provider] : 'Choose a provider'}</span>
+      <span>{provider ? providerNames[provider] : 'Choose a Provider'}</span>
       <button aria-haspopup="dialog" onClick={openPlanningSettings}>
         <ArrowLeftRight size={14}/> Change provider
       </button>
     </div>
     {needsSetup ? <ProviderSettings preferences={preferences}/> :
       <Suggestions key={[provider, endpoint?.baseUrl, endpoint?.model].join('|')} provider={provider}
-        endpoint={endpoint?.baseUrl} selectedId={selectedId} onSelect={setSelectedId} {...props}/>}
+        selectedId={selectedId} onSelect={setSelectedId} {...props}/>}
   </div>
 }
 
 type SuggestionsProps = Omit<PlannerProps, 'openPlanningSettings'> & {
   provider: Provider
-  endpoint?: string
   selectedId: string
   onSelect: (id: string) => void
 }
 
-function Suggestions({draft, minutes, goals, onAdd, provider, endpoint, selectedId, onSelect}: SuggestionsProps) {
+function Suggestions({draft, minutes, goals, onAdd, provider, selectedId, onSelect}: SuggestionsProps) {
   const [progress, setProgress] = useState<{title: string; detail: string}>()
   const [plan, setPlan] = useTabState<Plan | undefined>('suggestions', undefined)
   const [fallback, setFallback] = useState<{input: string | string[]; minutes: number; plan: Plan}>()
@@ -75,7 +74,7 @@ function Suggestions({draft, minutes, goals, onAdd, provider, endpoint, selected
     setFallback(undefined)
     setPlan(undefined)
     const signal = request.start()
-    const title = next ? 'Generating next step…' : 'Generating steps…'
+    const title = next ? 'Generating Next Step…' : 'Generating Steps…'
     function report(detail: string) {
       if (!signal.aborted) setProgress({title, detail})
     }
@@ -105,7 +104,7 @@ function Suggestions({draft, minutes, goals, onAdd, provider, endpoint, selected
     const download = state !== 'available'
     return <>
       {fallback.plan.notice && <small role="status">{fallback.plan.notice}</small>}
-      <strong>Use Gemini Nano for this request?</strong>
+      <strong>Use Gemini Nano for This Request?</strong>
       <NanoDetails state={state}/>
       <div className="plan-actions">
         <button className="primary" onClick={() => suggest('retry')}>
@@ -144,7 +143,7 @@ function Suggestions({draft, minutes, goals, onAdd, provider, endpoint, selected
       </>}
     </div>
     {progress ? <button className="secondary" onClick={cancel}>Cancel</button> : <>
-      {target ? <label className="plan-target">Goal to break down
+      {target ? <label className="plan-target">Goal to Break Down
         <select value={selected?.id ?? ''} title={target} onChange={event => onSelect(event.target.value)}>
           {draftText && <option value="">[Draft] {draftText}</option>}
           {unfinished.map(goal => <option key={goal.id} value={goal.id}>{goal.text}</option>)}
@@ -155,7 +154,7 @@ function Suggestions({draft, minutes, goals, onAdd, provider, endpoint, selected
         <button className="secondary" disabled={!goals.length} onClick={() => suggest('next')}>Suggest next step</button>
       </div>
       <small>{provider === 'openai'
-        ? 'Your focus duration and selected goal or goal list go to ' + endpoint + '. The server may use external services.'
+        ? 'Your server receives your focus time and selected goal or goal list. It may use external services.'
         : provider === 'api'
         ? 'Google receives your focus duration and either the selected goal for a breakdown or all listed goals for a next step.'
         : 'Goals stay on this device.'}</small>

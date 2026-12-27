@@ -14,7 +14,7 @@ test('copying and revealing unsaved keys preserves the draft without submitting 
     }})
     element.addEventListener('submit', () => { window.submissions++ })
   })
-  for (const [provider, label] of [['Gemini API', 'Gemini API key'], ['OpenAI-compatible', 'API key (optional)']]) {
+  for (const [provider, label] of [['Gemini API', 'Gemini API Key'], ['OpenAI-Compatible', 'API Key (Optional)']]) {
     await dialog.getByRole('radio', {name:provider, exact:true}).check()
     const field = dialog.getByLabel(label, {exact:true})
     const eye = dialog.getByRole('button', {name:/^(Show|Hide) API key$/})
@@ -50,9 +50,9 @@ test('Change provider opens AI settings directly during setup and after saving',
   const radio = name => dialog.getByRole('radio', {name, exact:true})
   const goals = page.getByRole('region', {name:/^Goals/})
   await click('Change provider')
-  await dialog.getByRole('button', {name:'AI planning', pressed:true}).waitFor()
+  await dialog.getByRole('button', {name:'AI Planning', pressed:true}).waitFor()
   assert.ok(await radio('Gemini API').isChecked())
-  await radio('OpenAI-compatible').check()
+  await radio('OpenAI-Compatible').check()
   await dialog.getByRole('button', {name:'Load models'}).waitFor()
   assert.ok(await dialog.getByRole('combobox', {name:'Model'}).isHidden())
   await click('Close settings')
@@ -71,7 +71,7 @@ test('breaking down a saved goal follows its ID through edits, reordering and pr
   const {page, click, requests, saveKey} = await openPlanner(t)
   await saveKey()
   const draft = page.getByLabel('New goal', {exact:true})
-  const picker = page.getByRole('combobox', {name:'Goal to break down'})
+  const picker = page.getByRole('combobox', {name:'Goal to Break Down'})
   await click('Add goal')
   await page.getByRole('button', {name:'Edit Study astronomy'}).waitFor()
   await draft.fill('Draft a speech')
@@ -113,7 +113,7 @@ test('breaking down a saved goal follows its ID through edits, reordering and pr
 test('a goal completed while breakdown is queued never reaches the provider', async t => {
   const {page, click, requests, saveKey} = await openPlanner(t)
   await saveKey()
-  const picker = page.getByRole('combobox', {name:'Goal to break down'})
+  const picker = page.getByRole('combobox', {name:'Goal to Break Down'})
   await picker.selectOption({label:'Unrelated example task'})
   await page.evaluate(() => new Promise(acquired => {
     void navigator.locks.request('pomolock-goals', () => new Promise(release => {
@@ -150,7 +150,7 @@ test('planning shows cancellable progress for a breakdown and the next step', {t
   }
 
   await page.emulateMedia({reducedMotion: 'no-preference'})
-  const breakdown = await start('Break down goal', 'Generating steps…')
+  const breakdown = await start('Break down goal', 'Generating Steps…')
   assert.notEqual(await animation(), 'none')
   await assertGraySpinner(status)
   await cancel.click()
@@ -161,7 +161,7 @@ test('planning shows cancellable progress for a breakdown and the next step', {t
   assert.equal(await page.getByLabel('New goal', {exact: true}).inputValue(), 'Study astronomy')
 
   await page.emulateMedia({reducedMotion: 'reduce'})
-  const next = await start('Suggest next step', 'Generating next step…')
+  const next = await start('Suggest next step', 'Generating Next Step…')
   assert.equal(await animation(), 'none')
   await next.fulfill({json: completion(nextStep)})
   await page.getByText(nextStep, {exact: true}).waitFor()
@@ -172,7 +172,7 @@ test('planning shows cancellable progress for a breakdown and the next step', {t
 
 test('invalid input stays local and an expired key prompts again without sending a request', async t => {
   const { page, click, requests, saveKey } = await openPlanner(t)
-  const field = page.getByLabel('Gemini API key', { exact: true })
+  const field = page.getByLabel('Gemini API Key', { exact: true })
   await field.fill('malformed key')
   assert.ok(await page.getByRole('button', {name:'Save key'}).isDisabled())
   await page.getByRole('alert').getByText(/without spaces/).waitFor()
@@ -197,7 +197,7 @@ test('remembering a key requires trusted storage access and does not silently pe
     }
   })
   const remember = page.getByRole('checkbox', {name:'Remember API key on this device'})
-  await page.getByLabel('Gemini API key', {exact:true}).fill(fakeKey)
+  await page.getByLabel('Gemini API Key', {exact:true}).fill(fakeKey)
   await remember.check()
   await click('Save key')
   await page.getByRole('alert').getByText(/Could not save/).waitFor()
@@ -255,7 +255,7 @@ test('cloud planning is explicit, sends only the selected goal, and respects pre
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   assert.equal(await page.evaluate(async () => (await chrome.storage.session.get('geminiKey')).geminiKey), undefined)
   await click('Plan with AI')
-  await page.getByLabel('Gemini API key', {exact:true}).waitFor()
+  await page.getByLabel('Gemini API Key', {exact:true}).waitFor()
   assert.equal(await page.evaluate(async () => (await chrome.storage.local.get('aiProvider')).aiProvider), 'api')
   assert.equal(requests.length, 2)
 })
@@ -296,7 +296,7 @@ test('accepted suggestions persist and the next step uses only saved goals', asy
 test('a rate limit offers Nano and blocks repeated API calls during cooldown', async t => {
   const { page, click, requests, saveKey } = await openPlanner(t, 429)
   async function acceptNano() {
-    await page.getByText('Use Gemini Nano for this request?').waitFor()
+    await page.getByText('Use Gemini Nano for This Request?').waitFor()
     await click('Use Gemini Nano')
     await page.getByText(nanoStep, { exact: true }).waitFor()
   }
@@ -333,7 +333,7 @@ test('a failed replacement check keeps the working Gemini key and offers Nano wi
   await page.route('https://generativelanguage.googleapis.com/**', route =>
     route.fulfill({status:403, json:{error:{message:'test'}}}))
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Gemini API key', {exact:true}).fill('bad-replacement')
+  await dialog.getByLabel('Gemini API Key', {exact:true}).fill('bad-replacement')
   await dialog.getByRole('alert').getByText(/Google rejected/).waitFor()
   assert.doesNotMatch(await dialog.getByRole('alert').innerText(), /in Settings/i)
   assert.ok(await dialog.getByRole('button', {name:'Save key'}).isDisabled())
@@ -346,9 +346,9 @@ test('refresh restores the AI provider selection without persisting draft creden
   const {page, click, checks, requests} = await openPlanner(t)
   await click('Change provider')
   const dialog = page.getByRole('dialog')
-  const radio = dialog.getByRole('radio', {name:'OpenAI-compatible', exact:true})
+  const radio = dialog.getByRole('radio', {name:'OpenAI-Compatible', exact:true})
   const url = dialog.getByLabel('Base URL', {exact:true})
-  const key = dialog.getByLabel('API key (optional)', {exact:true})
+  const key = dialog.getByLabel('API Key (Optional)', {exact:true})
   const draftURL = 'https://example.test/custom/v1'
   await radio.check()
   await url.fill(draftURL)
@@ -367,7 +367,7 @@ test('refresh restores the AI provider selection without persisting draft creden
 
 test('pasting a Gemini key skips the typing delay and sends a single short sample', async t => {
   const {page, checks} = await openPlanner(t)
-  const input = page.getByLabel('Gemini API key', {exact:true})
+  const input = page.getByLabel('Gemini API Key', {exact:true})
   const now = Date.now()
   await page.clock.install({time:now})
   await page.clock.pauseAt(now + 10_000)
@@ -387,7 +387,7 @@ test('pasting a Gemini key skips the typing delay and sends a single short sampl
 
 test('a short typing pause does not check a partial Gemini key', async t => {
   const {page, checks, saveKey} = await openPlanner(t)
-  const input = page.getByLabel('Gemini API key', {exact:true})
+  const input = page.getByLabel('Gemini API Key', {exact:true})
   await input.fill('partial')
   await page.waitForTimeout(1_000)
   assert.equal(checks.length, 0)
@@ -403,7 +403,7 @@ test('an old template preference requires setup even with a saved key', async t 
     await chrome.storage.local.set({aiProvider:'template'})
   }, fakeKey)
   await click('Plan with AI')
-  await page.getByText('Choose a provider', {exact:true}).waitFor()
+  await page.getByText('Choose a Provider', {exact:true}).waitFor()
   assert.ok(await page.getByRole('button', {name:'Break down goal'}).isHidden())
   await click('Change provider')
   const dialog = page.getByRole('dialog')

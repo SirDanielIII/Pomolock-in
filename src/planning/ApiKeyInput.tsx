@@ -89,7 +89,7 @@ export function RememberKey({checked, onChange, disabled}: {
       Remember API key on this device
     </label>
     <p id={hint} aria-live="polite" className={checked ? 'key-warning' : undefined}>
-      {checked ? <><TriangleAlert size={16} aria-hidden/>Encrypted on this device. Anyone using your Chrome profile can still use this key. Avoid shared devices.</>
+      {checked ? <><TriangleAlert size={16} aria-hidden/>Encrypted on this device. Anyone using your Chrome profile can still use this key.</>
         : 'Session only. Restarting Chrome or reloading the extension clears the key.'}
     </p>
   </div>

@@ -22,8 +22,8 @@ test('automatic phase reminders reuse one popup, including when muted, and manua
   const opening = popup()
   await send('start')
   const reminder = await opening
-  await reminder.getByRole('heading', {name:'Time for a break'}).waitFor()
-  await reminder.getByRole('heading', {name:'Session complete'}).waitFor()
+  await reminder.getByRole('heading', {name:'Time for a Break'}).waitFor()
+  await reminder.getByRole('heading', {name:'Session Complete'}).waitFor()
   assert.equal(context.pages().filter(p => p.url().endsWith('/reminder.html')).length, 1)
   const closed = reminder.waitForEvent('close')
   await send('start')
@@ -38,18 +38,18 @@ test('camera reminders, site pauses and goal mismatches show a dismissible windo
   await context.route(/^https?:/, route => route.fulfill({contentType:'text/html', body:'<title>Sports</title>'}))
   await page.getByLabel('New goal').fill('Study history')
   await page.getByRole('button', {name:'Add goal'}).click()
-  await page.getByText('Manage sites').click()
+  await page.getByText('Manage Sites').click()
   await page.getByRole('button', {name:'Streaming', exact:true}).click()
   await page.getByRole('checkbox', {name:/Remind me when/}).check()
-  await page.getByRole('textbox', {name:'Always allow'}).fill('music.youtube.com')
-  await page.getByRole('switch', {name:'Site reminders'}).click()
+  await page.getByRole('textbox', {name:'Always Allow'}).fill('music.youtube.com')
+  await page.getByRole('switch', {name:'Site Reminders'}).click()
   await send('start')
   await page.getByRole('button', {name:'Settings'}).click()
   await page.getByRole('button', {name:'Reminders', exact:true}).click()
   const away = popup()
   await send('away')
   const alert = await away
-  await alert.getByRole('heading', {name:'Still there?'}).waitFor()
+  await alert.getByRole('heading', {name:'Still There?'}).waitFor()
   // Closing on keydown destroys the popup before a keyup can be delivered.
   await Promise.all([alert.waitForEvent('close'), alert.keyboard.down('Escape')])
   await page.getByRole('button', {name:'Reminders', pressed:true}).waitFor()
@@ -60,7 +60,7 @@ test('camera reminders, site pauses and goal mismatches show a dismissible windo
   const check = popup()
   await site.goto('https://example.org/')
   const goal = await check
-  await goal.getByText('Quick focus check').waitFor()
+  await goal.getByText('Quick Focus Check').waitFor()
   assert.equal(site.isClosed(), false)
   assert.equal((await send('get')).timer.timerRunning,true)
   await Promise.all([goal.waitForEvent('close'), goal.getByText('Dismiss').click()])
@@ -71,7 +71,7 @@ test('camera reminders, site pauses and goal mismatches show a dismissible windo
   // An absolute DNS name must match the preset with or without its final dot.
   await Promise.all([site.waitForEvent('close'), site.goto('https://www.twitch.tv./', {waitUntil:'commit'})])
   const paused = await pause
-  await paused.getByRole('heading', {name:'Focus paused'}).waitFor()
+  await paused.getByRole('heading', {name:'Focus Paused'}).waitFor()
   assert.equal((await send('get')).timer.timerRunning,false)
   await Promise.all([paused.waitForEvent('close'), paused.getByText('Open workspace').click()])
   assert.equal(context.pages().filter(tab => tab.url() === page.url()).length, 1)

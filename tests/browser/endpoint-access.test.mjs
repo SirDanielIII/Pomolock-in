@@ -25,6 +25,28 @@ test('a custom HTTPS endpoint keeps the port and path but requests only its host
   assert.equal(calls[3].body.web_search_options, undefined)
 })
 
+test('the saved server address appears only in Settings, even when the session key expires', async t => {
+  const {page, button, key, url, choose, save} = await openEndpoint(t, {servers:[customBase]})
+  await key.fill(fakeKey)
+  await choose()
+  await save.click()
+  await button('Plan with AI').click()
+  await button('Break down goal').waitFor()
+  const planner = page.locator('.goal-plan')
+  const checkHidden = async () => {
+    assert.ok(!(await planner.innerHTML()).includes(new URL(customBase).hostname))
+    assert.equal(await planner.locator('input[type=url]').count(), 0)
+  }
+  await checkHidden()
+  await page.evaluate(() => chrome.storage.session.remove('endpointKey'))
+  await planner.getByText(/to reconnect your model in Settings/).waitFor()
+  await checkHidden()
+  await button('Change provider').click()
+  assert.equal(await url.inputValue(), customBase)
+  await button('Close settings').click()
+  await checkHidden()
+})
+
 test('changing the URL preserves a draft key and asks before sending it to a different origin', async t => {
   const other = 'https://another.example.test:8123/api/v1'
   const {page, calls, access, url, key, load, choose, search} = await openEndpoint(t, {servers:[customBase, other]})
@@ -65,7 +87,7 @@ test('switching HTTPS servers never forwards a saved key and requires a separate
   await save.click()
   await page.getByRole('dialog').waitFor({state:'hidden'})
   await button('Settings').click()
-  await button('AI planning').click()
+  await button('AI Planning').click()
   await button('Remove endpoint key').waitFor()
   assert.ok(await remember.isChecked())
   await url.fill(other)
@@ -119,7 +141,7 @@ test('remembered keys are independent, replaceable and removable across provider
   }))
   const dialog = page.getByRole('dialog')
   const remember = dialog.getByRole('checkbox', {name:'Remember API key on this device'})
-  const gemini = dialog.getByLabel('Gemini API key', {exact:true})
+  const gemini = dialog.getByLabel('Gemini API Key', {exact:true})
   const keys = async () => {
     const saved = await page.evaluate(() => chrome.storage.local.get(['geminiKey','endpointKey']))
     const raw = JSON.stringify(saved)
@@ -135,7 +157,7 @@ test('remembered keys are independent, replaceable and removable across provider
   }
   const switchTo = async provider => {
     await button('Settings').click()
-    await button('AI planning').click()
+    await button('AI Planning').click()
     await dialog.getByRole('radio', {name:provider, exact:true}).check()
   }
   await key.fill(fakeKey)
@@ -162,7 +184,7 @@ test('remembered keys are independent, replaceable and removable across provider
   assert.notEqual(second.geminiKey.iv, first.geminiKey.iv)
   assert.notEqual(second.geminiKey.ciphertext, first.geminiKey.ciphertext)
 
-  await switchTo('OpenAI-compatible')
+  await switchTo('OpenAI-Compatible')
   await key.fill('replacement-endpoint')
   await choose()
   await search.waitFor()
@@ -180,7 +202,7 @@ test('remembered keys are independent, replaceable and removable across provider
   await breakDown()
   assert.equal(calls.at(-1).auth, 'Bearer replacement-endpoint')
   await button('Close planner').click()
-  await switchTo('OpenAI-compatible')
+  await switchTo('OpenAI-Compatible')
   await button('Remove endpoint key').click()
   await button('Remove endpoint key').waitFor({state:'detached'})
   assert.deepEqual(await keys(), {})
@@ -253,7 +275,7 @@ test('a rejected replacement leaves the working endpoint and key intact', async 
   await save.click()
   await page.getByRole('dialog').waitFor({state:'hidden'})
   await button('Settings').click()
-  await button('AI planning').click()
+  await button('AI Planning').click()
   await key.fill('replacement-key')
   await page.route(base + '/chat/completions', route => route.abort(), {times:1})
   await choose('text-only')

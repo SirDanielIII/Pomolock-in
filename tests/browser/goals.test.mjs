@@ -55,7 +55,7 @@ test('popup shows five unfinished goals in creation order and scrolls only the l
   await popup.setViewportSize({width:376, height:510})
   await checkRows(titles, titles.slice(0, 5))
   await popup.setViewportSize({width:376, height:600})
-  const workspace = await popup.getByRole('button', {name:'Open workspace'}).boundingBox()
+  const workspace = await popup.getByRole('button', {name:'Open Workspace'}).boundingBox()
   assert.ok((await goals.boundingBox()).y >= workspace.y + workspace.height)
   await goals.hover()
   await popup.mouse.wheel(0, 600)
@@ -64,7 +64,7 @@ test('popup shows five unfinished goals in creation order and scrolls only the l
     return list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 1
   })
   await checkRows(titles, titles.slice(-5))
-  assert.deepEqual(await popup.getByRole('button', {name:'Open workspace'}).boundingBox(), workspace)
+  assert.deepEqual(await popup.getByRole('button', {name:'Open Workspace'}).boundingBox(), workspace)
   for (let i = titles.length - 1; i >= 0; i--) {
     const title = titles[i]
     const checkbox = goals.getByRole('checkbox', {name:title, exact:true})
@@ -163,7 +163,7 @@ test('workspace saves goals, supports both reorder controls and reviews Nano sug
   await button('Plan with AI').click()
   await button('Use Gemini Nano').click()
   await button('Save preference').click()
-  const picker = panel.getByRole('combobox', {name: 'Goal to break down'})
+  const picker = panel.getByRole('combobox', {name: 'Goal to Break Down'})
   await button('Break down goal').waitFor()
   assert.equal(await page.evaluate(async () => (await chrome.storage.local.get('aiProvider')).aiProvider), 'nano')
   assert.ok(await button('Break down goal').isDisabled())

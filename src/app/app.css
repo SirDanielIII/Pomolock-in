@@ -1,6 +1,7 @@
 .topbar { display: flex; align-items: center; gap: 3px; }
 .popup .topbar { padding: 14px 15px 14px 19px; }
 .sound { margin-left: auto; }
+.topbar .sound:active { transform: none; }
 .workspace .topbar { padding: 16px 0; }
 .webcam-link {
   background: var(--mint);

@@ -10,17 +10,17 @@ Open the workspace to organize your goals or ask AI to break a big project into 
 
 [Light mode and goal planning](docs/screenshots/workspace-light.png) · [Site settings](docs/screenshots/sites.png) · [AI settings](docs/screenshots/endpoint.png) · [Privacy policy](docs/privacy.md)
 
-## Get started
+## Get Started
 
 You’ll need Chrome 120 or newer. Unzip your copy of the extension or follow the [build instructions](DEVELOPMENT.md#build-and-load-the-extension) to create one from source.
 
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Select **Load unpacked** and choose the folder containing `manifest.json`.
-3. Pin Pomolock-in to the toolbar. Start a timer there or choose **Open workspace** to plan your session.
+3. Pin Pomolock-in to the toolbar. Start a timer there or choose **Open Workspace** to plan your session.
 
 The timer and goals work without an account, a server, or an AI key.
 
-## Your first Pomodoro
+## Your First Pomodoro
 
 <table>
 <tr>
@@ -35,7 +35,7 @@ The timer and goals work without an account, a server, or an AI key.
 
 **Lock in.** Click **Start focus** and get to work. The timer keeps running even if you close both the popup and the workspace. You can pause, resume, skip, or stop from either view.
 
-**Take a breather.** Every round ends with a break, including the last one. **Session overview** counts completed rounds, webcam reminders, and pauses triggered by distracting sites. Skipped focus rounds don’t count.
+**Take a breather.** Every round ends with a break, including the last one. **Session Overview** counts completed rounds, webcam reminders, and pauses triggered by distracting sites. Skipped focus rounds don’t count.
 
 </td>
 </tr>
@@ -45,15 +45,15 @@ You can enter any positive number of minutes for focus and breaks, including dec
 
 Pomolock-in starts in dark mode. Use the sun or moon to switch themes, or the speaker to mute sounds. Your choices carry over between views. Even when muted, you’ll still see [reminders](docs/screenshots/reminder.png). They share one window and disappear after 30 seconds. Press Escape or select **Dismiss** to close one sooner.
 
-## Staying focused
+## Staying Focused
 
 Webcam tracking and site reminders are both optional and start turned off. You can use either one on its own.
 
-### Webcam reminders
+### Webcam Reminders
 
 Choose a camera in the workspace and select **Start preview** to check your position. Preview shows a live estimate of where you’re looking and never sends reminders. Refreshing the same workspace tab restores open panels, goal drafts and an active preview. If you refresh during calibration, the guide reopens at the start. You can start a session without calibrating.
 
-Use **Webcam** in the top bar or **Tracking** in the panel to enable reminders. Keep the workspace open during focus. The camera turns off when you pause, take a break, stop the session or close the workspace.
+Use **Webcam** in the top bar or **Tracking** in the panel to enable reminders. Keep the workspace open during focus. If you skip to a break or stop the timer, an active camera stays in preview with reminders off. Choose **Stop preview** to close the feed while keeping tracking enabled for the next focus. Pausing, reaching an automatic break, turning off tracking or closing the workspace ends the tracking feed.
 
 By default, you’ll get a pop-up after **10 seconds looking away** or **30 seconds without a face in view**. Each delay starts from zero when the camera switches between the two. You’ll get one reminder until you return to the screen. The focus timer keeps running.
 
@@ -65,10 +65,10 @@ Open **Settings → Reminders** in the workspace or popup to change either delay
 | Strict | Working on one screen with less tolerance for small turns and short glances. |
 | Relaxed | Switching between up to three monitors. Strong eye movements or closed eyes must last four seconds to count. |
 
-Turn on **Handwritten notes** to look down while writing. The percentage below the preview shows how much time you’ve spent facing the screen. Writing time doesn’t count toward that percentage. If the camera loses sight of you while you’re writing, the no-face timer still starts.
+Turn on **Handwritten Notes** to look down while writing. The percentage below the preview shows how much time you’ve spent facing the screen. Writing time doesn’t count toward that percentage. If the camera loses sight of you while you’re writing, the no-face timer still starts.
 
 <details>
-<summary>Calibrate for your camera and screen layout</summary>
+<summary>Calibrate for Your Camera and Screen Layout</summary>
 
 Balanced and Strict estimate your resting eye position automatically. If reading a tab near a corner registers as looking away, try the guided setup.
 
@@ -76,29 +76,29 @@ Balanced and Strict estimate your resting eye position automatically. If reading
 2. In Balanced or Strict, follow the green dot across the center, corners and edges of the window. When a prompt starts with **Eyes**, keep your head still. In Relaxed, choose how many screens you use and turn toward each one when prompted.
 3. Review the results and retry any checks you want to repeat. **Finish early** lets you review a partial calibration. Choose **Use calibration** to save it or **Cancel** to keep your previous settings.
 
-Your calibration stays in this Chrome profile for the selected camera. Use **Recalibrate** after moving the camera or changing your laptop’s angle. **Reset calibration** restores the defaults for that camera. In Relaxed, **Clear monitors** removes only the extra screen positions.
+Your calibration stays in this Chrome profile for the selected camera. Use **Recalibrate** after moving the camera or changing your laptop’s angle. In Relaxed, **Forget extra screens** removes the extra screen positions and keeps your main screen calibrated. **Reset calibration** removes all saved calibration for the selected camera.
 
 </details>
 
-### Site reminders
+### Site Reminders
 
-**Site reminders** close the active tab, pause the timer and show a pop-up when you visit a listed site during focus. The extension checks the tab’s URL and title on your device without saving your browsing history. The list starts empty. Turn on reminders to open **Manage sites**, then pick a group or enter domains under **Close tabs for**. Changes save automatically. Subdomains count too.
+**Site Reminders** close the active tab, pause the timer and show a pop-up when you visit a listed site during focus. The extension checks the tab’s URL and title on your device without saving your browsing history. The list starts empty. Turn on reminders to open **Manage Sites**, then pick a group or enter domains under **Close Tabs For**. Changes save automatically. Subdomains count too.
 
 - **Add all defaults** selects all 80 built-in domains. **Remove all defaults** clears those domains and keeps your custom sites.
-- **Always allow** also starts empty. Add individual domains or select **Google Workspace** or **Microsoft 365** to keep those tabs open and skip all site reminders for them.
+- **Always Allow** also starts empty. Add individual domains or select **Google Workspace** or **Microsoft 365** to keep those tabs open and skip all site reminders for them.
 - The optional keyword check gives you a reminder if neither the page title nor the domain shares a keyword with your unfinished goals. The timer keeps running.
 
 ## Plan with AI
 
-If a goal feels too big for one Pomodoro, open **Plan with AI** in the workspace. Pick an unfinished goal or your current **[Draft]** under **Goal to break down**, then choose **Break down goal**. To get a suggestion based on your whole list, choose **Suggest next step**. Both use your focus time. You can cancel while the model is working or add and skip suggestions as you review them.
+If a goal feels too big for one Pomodoro, open **Plan with AI** in the workspace. Pick an unfinished goal or your current **[Draft]** under **Goal to Break Down**, then choose **Break down goal**. To get a suggestion based on your whole list, choose **Suggest next step**. Both use your focus time. You can cancel while the model is working or add and skip suggestions as you review them.
 
-The planner shows your current provider. Select **Change provider** beside its name to switch models or update a key. You can also get there from **Settings → AI planning**.
+The planner shows your current provider. Select **Change provider** beside its name to switch models or update a key. You can also get there from **Settings → AI Planning**.
 
 | Provider | Setup |
 | --- | --- |
 | Gemini API (default) | Enter your own [Gemini key](https://aistudio.google.com/apikey). Pomolock-in sends Google a sample goal immediately after you paste a key or 1.5 seconds after you stop typing. Usage limits and charges may apply. |
 | Gemini Nano | Select Nano to see whether it’s downloaded, downloading, available to download, or unavailable. If needed, choose **Download and test Gemini Nano** to let Chrome start the download. |
-| OpenAI-compatible | Enter a trusted HTTP or HTTPS URL and an optional key. Select **Load models**. |
+| OpenAI-Compatible | Enter a trusted HTTP or HTTPS URL and an optional key. Select **Load models**. |
 
 The planner asks new models for two short tasks to prepare a presentation about solar eclipses. Once the check passes, select **Save key** or **Save preference**. A failed check leaves your previous settings in place.
 
@@ -107,7 +107,7 @@ If a request fails and Chrome supports Nano, you can try it for that request or 
 **Test web search** is optional. It asks the model to find the latest stable Python release and cite its source. For models that give plain links to python.org or the official CPython repository on GitHub, Pomolock-in checks the version against current CPython tags. You can still save your settings if the search fails or you cancel it.
 
 <details>
-<summary>Connect a custom server</summary>
+<summary>Connect a Custom Server</summary>
 
 For a custom server, paste the base URL (such as `http://localhost:11434/v1`) or the full `/chat/completions` URL.
 
@@ -118,13 +118,13 @@ For a custom server, paste the base URL (such as `http://localhost:11434/v1`) or
 
 </details>
 
-### Keys and local models
+### Keys and Local Models
 
-By default, restarting Chrome or reloading the extension clears your API keys. To keep a key across restarts, check **Remember API key on this device** before saving. Gemini and OpenAI-compatible servers have separate settings. You can uncheck the box and save to switch back to session-only storage, or remove the key immediately in **AI planning**.
+By default, restarting Chrome or reloading the extension clears your API keys. To keep a key across restarts, check **Remember API key on this device** before saving. Gemini and OpenAI-compatible servers have separate settings. You can uncheck the box and save to switch back to session-only storage, or remove the key immediately in **AI Planning**.
 
-**Only remember keys on a private device.** Pomolock-in encrypts remembered keys and unlocks them automatically in the same Chrome profile. Anyone using that profile can still make requests with the saved key. Keys never go to Chrome Sync. In **AI planning**, you can reveal or copy a new key before saving. Once saved, select the dots to replace it or use the remove button to delete it. The [privacy policy](docs/privacy.md) explains where your data goes and how to remove it.
+**Only remember keys on a private device.** Pomolock-in encrypts remembered keys and unlocks them automatically in the same Chrome profile. Anyone using that profile can still make requests with the saved key. Keys never go to Chrome Sync. In **AI Planning**, you can reveal or copy a new key before saving. Once saved, select the dots to replace it or use the remove button to delete it. The [privacy policy](docs/privacy.md) explains where your data goes and how to remove it.
 
-**Removing Gemini Nano.** Chrome manages the model download, so switching providers leaves it in place. Open **Settings → AI planning → Gemini Nano → Manage Gemini Nano → Open Chrome AI settings** and turn off **On-device AI** if available. [Chrome removes its on-device generative AI models](https://support.google.com/chrome/answer/16961953?hl=en) and prevents new downloads while this setting is off. Other Chrome features that use these models will also be affected.
+**Removing Gemini Nano.** Chrome manages the model download, so switching providers leaves it in place. Open **Settings → AI Planning → Gemini Nano → Manage Gemini Nano → Open Chrome AI settings** and turn off **On-device AI** if available. [Chrome removes its on-device generative AI models](https://support.google.com/chrome/answer/16961953?hl=en) and prevents new downloads while this setting is off. Other Chrome features that use these models will also be affected.
 
 ## Contributing
 

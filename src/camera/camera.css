@@ -57,7 +57,7 @@
 }
 
 .camera-action:first-child { background: var(--soft); color: inherit; border: 1px solid var(--line); }
-.camera-action:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.camera-action:enabled:hover { box-shadow: inset 0 0 0 1px var(--accent); }
 
 .camera-options {
   margin-top: 14px;
@@ -106,15 +106,15 @@
 .calibration-result { gap: 6px; margin-top: 12px; font-weight: 650; }
 .calibration-result div { margin-left: auto; display: flex; gap: 12px; flex-wrap: wrap; }
 .calibration-result small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
-.calibration-result button { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
-.calibration-result button:hover { color: var(--accent); }
+.calibration-result button, .camera-stats button { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.calibration-result button:hover, .camera-stats button:hover { color: var(--accent); }
 .camera-panel .camera-defaults { margin-top: 8px; font-size: 13px; }
 
 .camera-privacy {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin-top: 14px;
+  margin-block: 18px -4px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;

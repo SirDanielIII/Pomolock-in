@@ -88,9 +88,14 @@ export function ProviderSettings({preferences, close}: {preferences: PlanningPre
         {providerNames[value]}
       </label>)}
     </div> : selected === 'nano' ? <button onClick={() => select(provider)}>Back to {providerNames[provider]}</button>
-      : <strong><KeyRound size={16}/>{selected === 'openai' ? 'Reconnect your model' : 'Plan with your own Gemini key'}</strong>}
-    {selected === 'openai' && <EndpointSettings saved={preferences.endpoint} storage={preferences.endpointStorage}
-      savedKeyLength={preferences.endpointKeyLength} close={close} useNano={() => select('nano')}/>}
+      : selected === 'api' && <strong><KeyRound size={16}/>Plan with Your Own Gemini Key</strong>}
+    {selected === 'openai' && (close
+      ? <EndpointSettings saved={preferences.endpoint} storage={preferences.endpointStorage}
+          savedKeyLength={preferences.endpointKeyLength} close={close} useNano={() => select('nano')}/>
+      : <>
+        <p role="status">Select <b>Change provider</b> to reconnect your model in Settings.</p>
+        <button className="secondary" onClick={() => select('nano')}>Use Gemini Nano</button>
+      </>)}
     {selected === 'nano' && <NanoSettings active={provider === 'nano'} pending={pending}
       save={() => save('nano')}/>}
     {selected === 'api' && <form className="ai-settings" autoComplete="off" onSubmit={e => {
@@ -104,7 +109,7 @@ export function ProviderSettings({preferences, close}: {preferences: PlanningPre
       </ul>
       {geminiStorage === 'unavailable' && <p role="status">Couldn’t unlock your saved key. Enter it again or remove it in Settings.</p>}
       <ApiKeyInput key={geminiStorage}
-        label="Gemini API key" value={draft ?? ''} maxLength={512} disabled={pending}
+        label="Gemini API Key" value={draft ?? ''} maxLength={512} disabled={pending}
         savedKeyLength={draft === undefined ? preferences.geminiKeyLength : undefined} placeholder="Paste your key"
         onChange={(value, fromPaste) => {
           if (value.trim() !== key) {

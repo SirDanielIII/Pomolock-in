@@ -80,7 +80,7 @@ export default function Goals({ minutes, openPlanningSettings }: { minutes: numb
           <path d="M76 5Q77 12 84 13Q77 14 76 21Q75 14 68 13Q75 12 76 5ZM13 34Q14 38 18 39Q14 40 13 44Q12 40 8 39Q12 38 13 34Z"
             fill="#efb554" stroke="#efb554" strokeLinejoin="round"/>
         </svg>
-        <strong>Start with one small goal</strong>
+        <strong>Start with One Small Goal</strong>
         <p>What can you finish in {minutes} {minutes === 1 ? 'minute' : 'minutes'}?</p>
       </div>}
 

@@ -9,12 +9,12 @@ import {useReminderDelays} from './ReminderTiming.tsx'
 import './camera.css'
 
 const descriptions: Record<Sensitivity, string> = {
-  relaxed: '1–3 screens · 4s glances or closed eyes',
+  relaxed: '1-3 screens. Only strong glances or closed eyes lasting 4 seconds count.',
   balanced: 'One screen. Checks head direction and sustained eye movement.',
   strict: 'One screen. Detects smaller head turns and shorter glances.',
 }
 
-export default function Camera({enabled, tracking, toggleTracking, canPreview, preview, togglePreview, calibrating, setCalibrationOpen,
+export default function Camera({enabled, tracking, sessionFeed, toggleTracking, canPreview, preview, togglePreview, calibrating, setCalibrationOpen,
   error, clearError, stopWithError}: CameraControls) {
   const {deviceId, setDeviceId, devices, listError, refresh, onReady, baseline, save, calibrationError} = useCameraSource(stopWithError)
   const [saved, setSensitivity] = useLocalPreference<Sensitivity>('cameraSensitivity', 'balanced')
@@ -51,33 +51,33 @@ export default function Camera({enabled, tracking, toggleTracking, canPreview, p
           <RefreshCw size={17}/>
         </button>
       </div>
-      {canPreview && (
+      {!sessionFeed && (
         <div className="camera-actions">
-          <button className="camera-action" onClick={togglePreview}>
+          <button className="camera-action" disabled={!canPreview} onClick={togglePreview}>
             {preview ? <Square size={13} fill="currentColor"/> : <Play size={13} fill="currentColor"/>}
             {preview ? 'Stop preview' : 'Start preview'}
           </button>
-          <button className="camera-action" disabled={calibrating} onClick={() => setCalibrationOpen(true)} aria-haspopup="dialog">
+          <button className="camera-action" disabled={!canPreview || calibrating} onClick={() => setCalibrationOpen(true)} aria-haspopup="dialog">
             <ScanFace size={17}/>{baseline ? 'Recalibrate' : 'Calibrate'}
           </button>
         </div>
       )}
       <p id="camera-info">
         {preview && !tracking ? 'Preview shows your live status without sending reminders.'
-          : enabled && !tracking
+          : enabled && !sessionFeed
           ? 'Tracking will start with your focus timer.'
           : `During focus, get a reminder after ${reminderDelays.away}s looking away or ${reminderDelays.missing}s without a face in view.`}
       </p>
       {listError && <p role="status">Couldn’t list cameras. Refresh or try the default camera.</p>}
       {error && <p className="camera-error" role="alert">{error}</p>}
       {calibrationError && !calibrating && <p className="camera-error" role="alert">{calibrationError}</p>}
-      {(tracking || (canPreview && preview)) && (
-        <Preview key={`${tracking}-${deviceId}`} deviceId={deviceId} tracking={tracking}
+      {(sessionFeed || (canPreview && preview)) && (
+        <Preview key={deviceId} deviceId={deviceId} tracking={tracking} sessionFeed={sessionFeed} stopPreview={togglePreview}
           options={{sensitivity, handwritten, baseline, reminderDelays}} onCalibrated={save}
           calibrating={calibrating} onClose={() => setCalibrationOpen(false)}
           onReady={onReady} onError={stopWithError} />
       )}
-      {canPreview && baseline && <div className="calibration-result" role="status">
+      {!sessionFeed && baseline && <div className="calibration-result" role="status">
         <Check size={16}/>
         {sensitivity === 'relaxed' ? <span>{screens} {screens === 1 ? 'screen' : 'screens'} calibrated</span>
           : baseline.eyes ? <span><span>Face and eyes calibrated</span>
@@ -85,18 +85,19 @@ export default function Camera({enabled, tracking, toggleTracking, canPreview, p
           </span> : <span>Face position calibrated</span>}
         <div>
           {sensitivity === 'relaxed' && screens > 1 &&
-            <button onClick={() => void save({...baseline, monitors:[]})}>Clear monitors</button>}
-          <button onClick={() => void save()}>Reset calibration</button>
+            <button title="Forget the extra screen positions and keep your main screen calibrated."
+              onClick={() => void save({...baseline, monitors:[]})}>Forget extra screens</button>}
+          <button title="Remove all saved calibration for this camera." onClick={() => void save()}>Reset calibration</button>
         </div>
       </div>}
-      {canPreview && !baseline && !calibrationError && <p className="camera-defaults">
+      {!sessionFeed && !baseline && !calibrationError && <p className="camera-defaults">
         Using default calibration{(enabled || preview) && sensitivity !== 'relaxed' &&
           <>. Choose <strong>Calibrate</strong> to help the tracker recognize when you’re reading near the edges of your screen.</>}
       </p>}
       <div className="camera-options">
         <div className="panel-header">
           <span id="sensitivity-label">Sensitivity</span>
-          {!canPreview && baseline && <span className="camera-calibrated"><Check size={14}/>Calibrated</span>}
+          {sessionFeed && baseline && <span className="camera-calibrated"><Check size={14}/>Calibrated</span>}
         </div>
         <div className="camera-modes" role="group" aria-labelledby="sensitivity-label" aria-describedby="sensitivity-info">
           {(Object.keys(descriptions) as Sensitivity[]).map(mode => (
@@ -111,9 +112,9 @@ export default function Camera({enabled, tracking, toggleTracking, canPreview, p
           {descriptions[sensitivity]}
         </p>
         <label className="camera-notes">
-          <input type="checkbox" checked={handwritten} aria-label="Handwritten notes"
+          <input type="checkbox" checked={handwritten} aria-label="Handwritten Notes"
             onChange={event => setHandwritten(event.target.checked)} />
-          Handwritten notes
+          Handwritten Notes
           <span>Allow looking down</span>
         </label>
       </div>

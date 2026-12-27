@@ -8,7 +8,7 @@ import {canUseKey, readEndpointKey, saveKey, type Credential, type KeyStatus} fr
 import ApiKeyInput, {RememberKey} from './ApiKeyInput'
 import {usePlanningRequest} from './usePlanning'
 
-type Props = {saved?: Endpoint; storage?: KeyStatus; savedKeyLength?: number; close?: () => void; useNano: () => void}
+type Props = {saved?: Endpoint; storage?: KeyStatus; savedKeyLength?: number; close: () => void; useNano: () => void}
 type VerifiedModel = PlanningProof & {credential: Credential; model: string}
 
 function connectionTarget(input: string) {
@@ -128,7 +128,7 @@ export default function EndpointSettings({saved, storage, savedKeyLength, close,
         await saveKey('endpointKey', credential.key ? credential : undefined, rememberEndpoint)
         await chrome.storage.local.set({aiProvider:'openai', endpoint})
       } else return
-      close?.()
+      close()
     } catch {
       setError('Could not save the endpoint. Please try again.')
     } finally {
@@ -136,7 +136,7 @@ export default function EndpointSettings({saved, storage, savedKeyLength, close,
     }
   }
 
-  const fallback = (!close || error) && <button type="button" className="secondary" disabled={!!busy}
+  const fallback = error && <button type="button" className="secondary" disabled={!!busy}
     onClick={useNano}>Use Gemini Nano</button>
 
   if (!models) return <form className="ai-settings endpoint" autoComplete="off" onSubmit={event => {
@@ -154,7 +154,7 @@ export default function EndpointSettings({saved, storage, savedKeyLength, close,
         }}/>
     </label>
     <ApiKeyInput key={sameBase && hasKey ? saved.baseUrl : undefined}
-      label="API key (optional)" value={key} maxLength={1024} disabled={busy === 'saving'}
+      label="API Key (Optional)" value={key} maxLength={1024} disabled={busy === 'saving'}
       savedKeyLength={useSavedKey ? savedKeyLength : undefined} placeholder="Paste a key if required"
       onChange={value => {
         cancel()
@@ -233,7 +233,7 @@ export default function EndpointSettings({saved, storage, savedKeyLength, close,
       <p className="verified" role="status"><CircleCheck size={16}/> Connected · {proof.stepCount} sample tasks</p>
       <div className="search-test">
         <span role="status" className={searchStatus?.passed ? 'passed' : undefined}>
-          {busy === 'search' ? <span className="ai-check"><LoaderCircle size={16} aria-hidden/>Checking the latest Python release…</span>
+          {busy === 'search' ? <span className="ai-check"><LoaderCircle size={14} aria-hidden/>Checking for latest Python release…</span>
             : searchStatus?.message ?? <>Optional<br/>May check GitHub</>}
         </span>
         <button type="button" className="secondary" disabled={busy === 'saving'}

@@ -7,11 +7,16 @@ export function useCameraControls(timer: TimerState, ready: boolean) {
   const [enabled, setEnabled] = useTabState('tracking', false)
   const [showPreview, setPreview] = useTabState('preview', false)
   const [calibrating, setCalibrating] = useTabState('calibration', false)
-  const preview = showPreview || calibrating
+  const [hadSessionFeed, setHadSessionFeed] = useTabState('sessionCamera', false)
   const [error, setError] = useState('')
-  const canPreview = ready && isIdle(timer)
-  const tracking = enabled && timer.timerRunning && timer.isWorkPhase
-  const status = tracking ? 'Tracking on' : calibrating ? 'Calibrating' : preview ? 'Preview on'
+  const tracking = ready && enabled && timer.timerRunning && timer.isWorkPhase
+  // Skip and Stop may keep an already open camera in this tab. They can
+  // never turn on a camera, including in a newly opened workspace.
+  const sessionFeed = tracking || (enabled && hadSessionFeed && !!timer.manualTransition)
+  if (ready && hadSessionFeed !== sessionFeed) setHadSessionFeed(sessionFeed)
+  const canPreview = ready && isIdle(timer) && !sessionFeed
+  const preview = showPreview || calibrating
+  const status = tracking ? 'Tracking on' : calibrating ? 'Calibrating' : preview || sessionFeed ? 'Preview on'
     : enabled ? 'Tracking ready for focus' : 'Webcam off'
 
   const stopWithError = useCallback((message: string) => {
@@ -28,6 +33,10 @@ export function useCameraControls(timer: TimerState, ready: boolean) {
 
   function togglePreview() {
     setError('')
+    if (sessionFeed) {
+      setHadSessionFeed(false)
+      return
+    }
     setCalibrating(false)
     setPreview(!preview)
   }
@@ -42,7 +51,7 @@ export function useCameraControls(timer: TimerState, ready: boolean) {
     setCalibrating(false)
   }
 
-  return {enabled, tracking, toggleTracking, canPreview, preview, togglePreview, calibrating, setCalibrationOpen,
+  return {enabled, tracking, sessionFeed, toggleTracking, canPreview, preview, togglePreview, calibrating, setCalibrationOpen,
     status, error, clearError:() => setError(''), stopWithError}
 }
 

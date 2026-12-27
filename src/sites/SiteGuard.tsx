@@ -53,19 +53,19 @@ export default function SiteGuard() {
 
   return <section className="panel guard">
     <div className="panel-header">
-      <h2 className="panel-heading"><ShieldCheck size={20}/> Site reminders</h2>
-      <button className="panel-switch" role="switch" aria-checked={rules.enabled} aria-label="Site reminders"
+      <h2 className="panel-heading"><ShieldCheck size={20}/> Site Reminders</h2>
+      <button className="panel-switch" role="switch" aria-checked={rules.enabled} aria-label="Site Reminders"
         onClick={() => save({enabled: !rules.enabled})}/>
     </div>
     <p>{rules.enabled && needsSetup
       ? 'Choose a preset, enter sites, or enable goal reminders to get started.'
       : 'During focus, visiting a listed site closes the tab, pauses the timer, and shows a reminder. URL and title checks stay on this device.'}</p>
     <details open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
-      <summary>Manage sites</summary>
+      <summary>Manage Sites</summary>
       <div className="guard-editor">
         <div>
           <div className="guard-list-heading">
-            <label htmlFor="blocked-sites">Close tabs for</label>
+            <label htmlFor="blocked-sites">Close Tabs For</label>
             <div className="guard-actions">
               {selectedCount < defaultSites.length &&
                 <button type="button" onClick={() => setAllDefaults(true)}>Add all defaults</button>}
@@ -77,7 +77,7 @@ export default function SiteGuard() {
             aria-describedby="site-help" onChange={e => save({blocked:e.target.value})}/>
         </div>
         <Presets groups={sitePresets} sites={sites} onChange={blocked => save({blocked})}/>
-        <label>Always allow
+        <label>Always Allow
           <textarea name="allowed" rows={5} value={allowed} spellCheck={false} placeholder="work.example.com"
             aria-describedby="site-help" onChange={e => save({allowed:e.target.value})}/>
         </label>

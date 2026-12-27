@@ -1,7 +1,7 @@
 import {StrictMode, type ComponentType, type ReactNode} from 'react'
 import {useTabState} from '../shared/useTabState'
 import {createRoot} from 'react-dom/client'
-import {Moon, Settings2, Sun, Video, VideoOff, Volume2, VolumeX} from 'lucide-react'
+import {Moon, Settings2, Sun, Video, VideoOff, Volume2, VolumeOff} from 'lucide-react'
 import {useCameraControls, type CameraControls} from '../camera/useCameraControls'
 import {useTheme} from '../shared/useTheme'
 import {useLocalValue} from '../shared/storage'
@@ -66,7 +66,7 @@ function App({view, Page}: AppProps) {
       </>}
       <button className="icon-button sound" title={soundLabel} aria-label={soundLabel}
         onClick={() => chrome.storage.local.set({muted:!muted})}>
-        {muted ? <VolumeX size={19}/> : <Volume2 size={19}/>}
+        {muted ? <VolumeOff size={19}/> : <Volume2 size={19}/>}
       </button>
       <ThemeButton/>
       <button className="icon-button" title="Settings" aria-label="Settings" onClick={customize}>

@@ -147,14 +147,18 @@ test('reminders distinguish manual skips from transitions already due', async t 
   const { send, reminders, notifications } = fakeChrome(t)
   await send('configure', timerSettings)
   await send('start')
-  await send('skip')
+  assert.equal((await send('skip')).timer.manualTransition, 'skip')
+  assert.equal((await send('get')).timer.manualTransition, 'skip')
   t.mock.timers.tick(60_000)
-  await send('skip')
+  assert.equal((await send('skip')).timer.manualTransition, undefined)
   assert.deepEqual(reminders.map(({ event, manual }) => [event, manual]), [
     ['start', false], ['break', true], ['work', false],
   ])
   assert.equal(reminders[2].title, notifications[2].title)
   assert.equal(reminders[2].message, notifications[2].message)
+  assert.equal((await send('stop')).timer.manualTransition, 'stop')
+  assert.equal((await send('start')).timer.manualTransition, undefined)
+  assert.equal((await send('pause')).timer.manualTransition, undefined)
 })
 
 test('concurrent controls serialize, invalid commands recover and stale alarms cannot restart a pause', async t => {

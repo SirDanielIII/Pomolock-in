@@ -5,6 +5,8 @@ export interface TimerSettings {
 }
 
 export interface TimerState extends TimerSettings {
+  // The workspace also receives phase changes made in the toolbar popup.
+  manualTransition?: 'skip' | 'stop'
   loopsCurrent: number
   isWorkPhase: boolean
   timerRunning: boolean

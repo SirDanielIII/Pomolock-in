@@ -9,9 +9,9 @@ mountApp('popup', function Popup({controls}) {
   const oldest = oldestOpenGoals(goals)
   return <>
     {controls}
-    <button className="open-workspace" onClick={openWorkspace} aria-label="Open workspace">
+    <button className="open-workspace" onClick={openWorkspace} aria-label="Open Workspace">
       <PanelsTopLeft size={20}/>
-      <span>Open workspace<small>Goals, webcam &amp; site reminders</small></span>
+      <span>Open Workspace<small>Goals, Webcam &amp; Site Reminders</small></span>
       <ArrowUpRight size={18}/>
     </button>
     {oldest.length > 0 && <div className="popup-goals" role="group" aria-label="Unfinished goals">

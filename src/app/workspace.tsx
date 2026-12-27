@@ -8,11 +8,11 @@ import {durationMinutes, type TimerState} from '../timer/model'
 function Summary({timer}: {timer: TimerState}) {
   const {stats} = timer
   return <section className="summary">
-    <h2 className="panel-heading"><ChartNoAxesColumn size={20}/>{stats.finished ? 'Session complete' : 'Session overview'}</h2>
+    <h2 className="panel-heading"><ChartNoAxesColumn size={20}/>{stats.finished ? 'Session Complete' : 'Session Overview'}</h2>
     <dl>
-      <div><dt>Rounds done</dt><dd>{stats.completed}<span> / {timer.loops}</span></dd></div>
-      <div><dt>Away alerts</dt><dd>{stats.away}</dd></div>
-      <div><dt>Site pauses</dt><dd>{stats.distractions}</dd></div>
+      <div><dt>Rounds Done</dt><dd>{stats.completed}<span> / {timer.loops}</span></dd></div>
+      <div><dt>Away Alerts</dt><dd>{stats.away}</dd></div>
+      <div><dt>Site Pauses</dt><dd>{stats.distractions}</dd></div>
     </dl>
   </section>
 }

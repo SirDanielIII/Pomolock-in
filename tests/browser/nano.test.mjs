@@ -30,6 +30,10 @@ test('Nano shows spinners only while checking and keeps information separate fro
     await row(text).waitFor()
     assert.equal(await row(text).locator('svg').count(), 0)
   }
+  const check = await row('Ready to plan').boundingBox()
+  const notes = await row('Runs on your device').boundingBox()
+  const gap = notes.y - (check.y + check.height)
+  assert.ok(gap >= 8 && gap <= 12, 'Gap between Nano checks and notes: ' + gap)
 })
 
 test('Manage Gemini Nano opens Chrome AI settings without switching providers or starting a download', async t => {
@@ -76,7 +80,7 @@ test('a cancelled Nano prompt cannot clear a newer generation or show stale sugg
   await click('Suggest next step')
   await page.waitForFunction(() => window.prompts.length === 2)
   await page.evaluate(() => window.prompts[0]('Discard this old result'))
-  await page.getByRole('status').getByText('Generating next step…').waitFor()
+  await page.getByRole('status').getByText('Generating Next Step…').waitFor()
   await page.evaluate(step => window.prompts[1](step), nanoStep)
   await page.getByText(nanoStep, {exact: true}).waitFor()
   assert.equal(await page.getByText('Discard this old result').count(), 0)
@@ -167,5 +171,5 @@ test('canceling a Nano setup download leaves the provider unchanged and drops la
   assert.ok(await page.evaluate(() => window.aborted))
   assert.deepEqual(await page.evaluate(() => chrome.storage.local.get('aiProvider')), {})
   await click('Back to Gemini API')
-  await page.getByLabel('Gemini API key', {exact:true}).waitFor()
+  await page.getByLabel('Gemini API Key', {exact:true}).waitFor()
 })

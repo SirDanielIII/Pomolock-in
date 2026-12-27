@@ -58,7 +58,7 @@ test('calibration survives reload, cancellation and browser restart until reset'
   // Collect a different reference, then cancel at the last moment.
   await usePortrait(page, true)
   await button('Recalibrate').click()
-  const dialog = page.getByRole('dialog', {name:'Webcam calibration'})
+  const dialog = page.getByRole('dialog', {name:'Webcam Calibration'})
   await dialog.getByRole('button', {name:'Start calibration'}).click()
   await dialog.getByRole('button', {name:'Finish early'}).click()
   await dialog.getByRole('button', {name:'Use calibration'}).waitFor()

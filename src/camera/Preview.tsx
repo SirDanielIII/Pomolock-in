@@ -19,6 +19,8 @@ function draw(canvas: HTMLCanvasElement, points: NormalizedLandmark[]) {
 interface PreviewProps {
   deviceId: string
   tracking: boolean
+  sessionFeed: boolean
+  stopPreview: () => void
   calibrating: boolean
   onClose: () => void
   options: TrackingOptions
@@ -27,7 +29,7 @@ interface PreviewProps {
   onError: (message: string) => void
 }
 
-export default function Preview({deviceId, tracking, calibrating, onClose, options, onCalibrated, onReady, onError}: PreviewProps) {
+export default function Preview({deviceId, tracking, sessionFeed, stopPreview, calibrating, onClose, options, onCalibrated, onReady, onError}: PreviewProps) {
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
@@ -42,16 +44,23 @@ export default function Preview({deviceId, tracking, calibrating, onClose, optio
       deviceId, onError,
       onReady(id) {
         setReady(true)
-        if (!tracking) input.scrollIntoView({block:'nearest'})
+        if (!sessionFeed) input.scrollIntoView({block:'nearest'})
         onReady(id)
       },
     })
-  }, [deviceId, tracking, onReady, onError])
+  }, [deviceId, sessionFeed, onReady, onError])
 
-  // Read the latest preferences without restarting the detector or the clock.
-  const processFrame = useEffectEvent((track: ReturnType<typeof createTracker>, frame: FaceLandmarkerResult, now: number) => {
+  // Each focus phase gets a fresh reminder clock without restarting the
+  // camera or detector when the same feed switches to preview and back.
+  const [session, setSession] = useState(() => ({tracking, analyze, track:createTracker()}))
+  if (session.tracking !== tracking || session.analyze !== analyze) {
+    setSession({tracking, analyze, track:createTracker()})
+    setDismissed(0)
+    setResult(undefined)
+  }
+  const processFrame = useEffectEvent((frame: FaceLandmarkerResult, now: number) => {
     if (canvas.current) draw(canvas.current, frame.faceLandmarks[0] ?? [])
-    const sample = track(frame, now, options)
+    const sample = session.track(frame, now, options)
     // Landmarks move every frame. Render React's labels only when they change.
     setResult(last => {
       if (last?.status !== sample.status) return sample
@@ -69,8 +78,7 @@ export default function Preview({deviceId, tracking, calibrating, onClose, optio
 
   useEffect(() => {
     if (!video.current || !ready || !analyze) return
-    const track = createTracker()
-    return watchFace(video.current, {onError, onFrame: (frame, now) => processFrame(track, frame, now)})
+    return watchFace(video.current, {onError, onFrame: (frame, now) => processFrame(frame, now)})
   }, [ready, analyze, onError])
 
   const status = !ready ? 'Starting camera…' : !analyze ? 'Calibrating…' : result?.status ?? 'Finding your face…'
@@ -93,12 +101,17 @@ export default function Preview({deviceId, tracking, calibrating, onClose, optio
         </div>
       )}
     </div>
-    {tracking && result && result.percent !== null && (
-      <div className="camera-stats">
-        <span title="Share of time facing the screen since tracking started">{result.percent}% facing screen so far</span>
-        <span>{result.reminders} {result.reminders === 1 ? 'reminder' : 'reminders'}</span>
-      </div>
-    )}
+    {sessionFeed && <div className="camera-stats">
+      {tracking ? <>
+        <span title="Share of time facing the screen since tracking started">
+          {result?.percent == null ? 'Starting tracking…' : result.percent + '% facing screen'}
+        </span>
+        <span>{result?.reminders ?? 0} {result?.reminders === 1 ? 'reminder' : 'reminders'}</span>
+      </> : <>
+        <span>Preview · Reminders off</span>
+        <button onClick={stopPreview}>Stop preview</button>
+      </>}
+    </div>}
     {calibrating && ready && <GuidedSetup key={options.sensitivity + '-' + options.handwritten}
       source={video} options={options} onError={onError} onCancel={onClose}
       onApply={onCalibrated}/>}

@@ -39,7 +39,7 @@ export default function Settings({controller, page, onChange}: {
     </div>
     <div className="settings-pages">
       <button aria-pressed={page === 'timer'} onClick={() => onChange('timer')}>Timer</button>
-      <button aria-pressed={page === 'planning'} onClick={() => onChange('planning')}>AI planning</button>
+      <button aria-pressed={page === 'planning'} onClick={() => onChange('planning')}>AI Planning</button>
       <button aria-pressed={page === 'reminders'} onClick={() => onChange('reminders')}>Reminders</button>
     </div>
     {page === 'planning' && <PlanningSettings close={close}/>}

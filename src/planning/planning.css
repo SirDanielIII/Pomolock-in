@@ -32,6 +32,9 @@
   color: var(--muted);
   list-style: disc;
 }
+/* Nano's live checks and static notes share the panel gap between lists. */
+.ai-notes:has(+ .ai-notes) { padding-bottom: 0; }
+.ai-notes + .ai-notes { padding-top: 0; }
 .ai-notes li:has(> svg) { position: relative; list-style: none; color: var(--ink); }
 .ai-notes svg { position: absolute; left: -22px; top: 1px; width: 16px; height: 16px; stroke-width: 2.5; }
 .ai-notes .lucide-check, .ai-check .lucide-check { color: var(--accent); }
